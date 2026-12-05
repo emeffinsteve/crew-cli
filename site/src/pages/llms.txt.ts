@@ -19,6 +19,7 @@ export const GET: APIRoute = async () => {
     "",
     "## Start",
     `- [Home](${base}/): what this site is`,
+    `- [Install the CLI](${base}/install/): one command on macOS, Windows, and Linux. The scripts are ${base}/install.sh and ${base}/install.ps1. pipx, uv, and a source checkout are on the same page.`,
     `- [Quickstart](${base}/start/): sign in and read balances`,
     "",
     "## Guides",

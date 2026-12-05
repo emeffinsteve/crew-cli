@@ -1,5 +1,5 @@
 ---
-import { ISSUES, url } from "../lib/paths";
+import { ISSUES_LIST, LICENSE_URL, REPO, url } from "../lib/paths";
 ---
 <footer class="p-sitefoot">
   <div class="p-sitefoot__in">
@@ -9,9 +9,9 @@ import { ISSUES, url } from "../lib/paths";
       <p>Examples use made-up data. No account data appears on this site.</p>
     </div>
     <nav aria-label="Docs">
+      <a href={url("install/")}>Install the CLI</a>
       <a href={url("start/")}>Quickstart</a>
       <a href={url("guides/")}>Guides</a>
-      <a href={url("concepts/")}>Concepts</a>
       <a href={url("reference/")}>Reference</a>
     </nav>
     <nav aria-label="Tools">
@@ -21,8 +21,9 @@ import { ISSUES, url } from "../lib/paths";
       <a href={url("knowledge/")}>What we don't know</a>
     </nav>
     <nav aria-label="Project">
-      <a href="https://github.com/emeffinsteve/crew-cli">GitHub</a>
-      <a href={ISSUES}>Report drift</a>
+      <a href={REPO}>Repository</a>
+      <a href={ISSUES_LIST}>Issues</a>
+      <a href={LICENSE_URL}>License</a>
       <a href="#top">Back to top ↑</a>
     </nav>
   </div>

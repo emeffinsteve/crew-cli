@@ -95,6 +95,35 @@ function spy() {
   links.forEach((link) => link.setAttribute("aria-current", link === (current || links[0]) ? "true" : "false"));
 }
 
+const osLabels: Record<string, string> = { mac: "macOS", windows: "Windows", linux: "Linux" };
+
+function detectOs(): "mac" | "windows" | "linux" {
+  const blob = `${navigator.platform || ""} ${navigator.userAgent || ""}`;
+  if (/Win/i.test(blob)) return "windows";
+  if (/Mac|iPhone|iPad/i.test(blob)) return "mac";
+  return "linux";
+}
+
+function selectOs(card: HTMLElement, os: string) {
+  const cmd = card.dataset[`cmd${os.charAt(0).toUpperCase()}${os.slice(1)}`];
+  const code = card.querySelector<HTMLElement>("[data-install-cmd]");
+  const label = card.querySelector<HTMLElement>("[data-os-label]");
+  if (code && cmd) code.textContent = cmd;
+  if (label) label.textContent = osLabels[os] || os;
+  card.querySelectorAll<HTMLButtonElement>("[data-os]").forEach((button) => {
+    button.setAttribute("aria-selected", button.dataset.os === os ? "true" : "false");
+  });
+}
+
+document.querySelectorAll<HTMLElement>("[data-install-card]").forEach((card) => {
+  selectOs(card, detectOs());
+  card.querySelectorAll<HTMLButtonElement>("[data-os]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.dataset.os) selectOs(card, button.dataset.os);
+    });
+  });
+});
+
 window.addEventListener("scroll", spy, { passive: true });
 applyLang(new URLSearchParams(location.search).get("lang"));
 window.setTimeout(spy, 50);

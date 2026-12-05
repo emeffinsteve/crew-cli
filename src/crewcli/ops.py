@@ -442,12 +442,54 @@ def parse_since(text: str, tz=None) -> datetime:
 
 
 def local_tz():
+    """Zone for --since day boundaries.
+
+    CREW_TZ overrides. Otherwise the system local zone. UTC when that
+    cannot be determined, or when CREW_TZ names an unknown zone.
+    """
+    import os
+    from zoneinfo import ZoneInfo
+
+    override = (os.environ.get("CREW_TZ") or "").strip()
+    if override:
+        try:
+            return ZoneInfo(override)
+        except Exception:
+            return timezone.utc
+    return _system_local_tz()
+
+
+def _system_local_tz():
+    from zoneinfo import ZoneInfo
+
+    try:
+        current = datetime.now().astimezone().tzinfo
+    except Exception:
+        current = None
+    key = getattr(current, "key", None) if current is not None else None
+    if not key:
+        key = _zoneinfo_key_from_localtime()
+    if key:
+        try:
+            return ZoneInfo(key)
+        except Exception:
+            pass
+    if current is not None:
+        return current
+    return timezone.utc
+
+
+def _zoneinfo_key_from_localtime() -> str | None:
     import os
     try:
-        from zoneinfo import ZoneInfo
-        return ZoneInfo(os.environ.get("CREW_TZ", "America/New_York"))
+        resolved = os.path.realpath("/etc/localtime")
     except Exception:
-        return timezone.utc
+        return None
+    marker = os.sep + "zoneinfo" + os.sep
+    if marker not in resolved:
+        return None
+    name = resolved.split(marker, 1)[1]
+    return name or None
 
 
 def iso_utc(dt: datetime) -> str:

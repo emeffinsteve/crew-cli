@@ -16,7 +16,7 @@ Global flags:
 
 Exit codes: `0` ok, `1` network or API error, `2` usage, `3` not logged in or session rejected, `4` refused by a safeguard (duplicate transfer, transaction already on another bill, plan already exists, confirm-name mismatch is usage/2).
 
-Amounts on the CLI are dollars: `200`, `123.45`, `$1,400.50`. The API uses cents. Zero is rejected except where a target balance of zero is meaningful (`pockets set --to 0`).
+Amounts on the CLI are dollars: `200`, `123.45`, `$123.45`. The API uses cents. Zero is rejected except where a target balance of zero is meaningful (`pockets set --to 0`).
 
 Names: `--pocket`, `--bill`, `--from`, and `--to` take a name or an id. Exact name wins, then a unique substring. An ambiguous name lists the candidates and exits 2. A value that looks like a Relay id is treated as an id. Prefix `id:` to force that. Write dry-runs that are given ids do not need the network.
 
@@ -27,7 +27,7 @@ Environment:
 | `CREW_HOME` | Session directory. Default `~/.crew-api` |
 | `CREW_PHONE` | Default for `auth sms-send` |
 | `CREW_EMAIL` | Default for `auth email-send` |
-| `CREW_TZ` | Time zone for `--since` day boundaries. Default `America/New_York` |
+| `CREW_TZ` | Time zone for `--since` day boundaries. Default is the system local zone, or UTC when that cannot be determined |
 
 ## login
 

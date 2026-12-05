@@ -1,9 +1,13 @@
 """GraphQL documents this client sends to Crew.
 
 Field selections follow the shapes the Crew web app used in December 2026.
-The text is maintained in this repository as this project's own queries.
+The documents are written to match the shapes Crew's API accepts.
 Operation names are the web app's names; docs.trycrew.com documents root
 fields, not those client-side names. See docs/api-operations.md.
+
+Selections omit fields this CLI does not show: account numbers, the name
+on an account, account masks, children's dates of birth, and similar
+identity fields.
 """
 
 # Each operation string below is self-contained, including the fragments it uses.
@@ -37,7 +41,6 @@ fragment AvatarFields on User {
 
 fragment NameableUser on User {
   id
-  nameToKids
   displayedFirstName
   isChild
   ...AvatarFields
@@ -48,13 +51,10 @@ fragment NameableUser on User {
 
 fragment AccountFields on Account {
   id
-  accountNumber
   displayName
   isCrewAccount
   isExternalAccount
   isWireRecipientAccount
-  mask
-  nameOnAccount
   nickname
   shouldPollBalance
   type
@@ -79,7 +79,6 @@ fragment NameableAccount on Account {
   avatarUrl
   icon
   type
-  mask
   owner {
     displayName
     avatarUrl
@@ -210,7 +209,6 @@ fragment AllAccountsUserFields on User {
       }
     }
     children {
-      dob
       ...NameableUser
       spendAccount {
         ...AccountFields
@@ -956,7 +954,6 @@ fragment NameableAccount on Account {
   avatarUrl
   icon
   type
-  mask
   owner {
     displayName
     avatarUrl
@@ -1110,7 +1107,6 @@ fragment CashTransactionFields on CashTransaction {
   memo
   externalMemo
   imageUrl
-  receiptImageUrl
   isSplit
   note
   occurredAt
@@ -1130,7 +1126,6 @@ fragment NameableAccount on Account {
   avatarUrl
   icon
   type
-  mask
   owner {
     displayName
     avatarUrl
@@ -1261,8 +1256,6 @@ fragment CashTransactionActivity on CashTransaction {
   }
   checkDeposit {
     id
-    frontUrl
-    backUrl
     manualHold {
       id
       status
@@ -1297,16 +1290,10 @@ fragment CashTransactionActivity on CashTransaction {
       }
     }
   }
-  merchantAddress1
   merchantCity
   merchantCountry
   merchantName
   merchantState
-  merchantZip
-  merchantCoordinates {
-    lat
-    long
-  }
   debitCard {
     id
     name
@@ -1315,7 +1302,6 @@ fragment CashTransactionActivity on CashTransaction {
     user {
       id
       displayedFirstName
-      lastName
     }
   }
   transfer {
@@ -1436,7 +1422,6 @@ Q_TRANSFER_SCREEN = """query TransferScreen {
       }
       children {
         id
-        dob
         ...AvatarFields
         scheduledAllowance {
           ...ScheduledAllowanceFields
@@ -1464,7 +1449,6 @@ fragment NameableAccount on Account {
   avatarUrl
   icon
   type
-  mask
   owner {
     displayName
     avatarUrl

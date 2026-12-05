@@ -1275,7 +1275,7 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p = verb(k, "set", pockets_set, "Transfer whatever it takes to bring a pocket to a target balance.",
              "crew pockets set --pocket Groceries --to 200 --from Checking",
              ["crew pockets set --pocket Groceries --to 200 --from Checking",
-              "crew pockets set --pocket Groceries --to 1400 --from 'Autopilot Funding' --yes"],
+              "crew pockets set --pocket Groceries --to 123.45 --from 'Autopilot Funding' --yes"],
              parents=wp, notes="Computes target minus current cleared balance. Positive: moves from --from into the "
                                "pocket; negative: moves the excess back to --from. Dry run by default.")
     p.add_argument("--pocket", required=True, help="pocket name or id")
@@ -1373,7 +1373,7 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p = verb(x, "create", transfers_create, "Transfer money between pockets/accounts.",
              "crew transfers create --from Checking --to Groceries --amount 200.00",
              ["crew transfers create --from Checking --to Groceries --amount 200.00",
-              "crew transfers create --from 'Autopilot Funding' --to Groceries --amount 1,400 --yes"],
+              "crew transfers create --from 'Autopilot Funding' --to Groceries --amount 123.45 --yes"],
              parents=wp, notes="Amount is dollars (cents handled internally). Crew has no idempotency key, so an "
                                "identical transfer within 10 minutes is refused unless --force.")
     p.add_argument("--from", dest="from_", metavar="FROM", required=True, help="source pocket/account name or id")

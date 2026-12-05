@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+.env.*
+.privacy-denylist
+
+# Local Crew session. Never commit these.
+.crew-api/
+session.json
+pending.json
+transfers.json
+config.json
+*.token
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store

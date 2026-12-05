@@ -1,0 +1,57 @@
+name: Bug report
+description: crew failed, printed the wrong thing, or a documented command no longer matches the API
+title: "[bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste session tokens, OTP codes, phone numbers, email addresses, street addresses, or full account numbers.
+        Redact object ids if you would rather not share them. A dry-run is enough for a write; do not pass `--yes` just to capture the bug.
+  - type: input
+    id: version
+    attributes:
+      label: crew --version
+      description: Paste the output of `crew --version`.
+      placeholder: crew 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The argv you ran. Replace real pocket names, bill names, and ids if you want.
+      placeholder: crew pockets list --json
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Redacted --json output
+      description: |
+        Re-run with `--json` when you can, and paste it here after removing anything from the list at the top.
+        If the failure is a usage error, paste the Error line instead.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include the exit code (`echo $?`) and the Error line.
+    validations:
+      required: true
+  - type: dropdown
+    id: login
+    attributes:
+      label: Were you logged in?
+      options:
+        - "yes, crew auth status looked complete"
+        - "no, or the command exited 3"
+        - "not sure"
+    validations:
+      required: true

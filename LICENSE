@@ -1,0 +1,69 @@
+Crew CLI Source-Available License
+Version 1.0 (2026)
+
+Copyright (c) 2026 Steve Taylor
+
+## Summary
+
+This summary is here so you can see the deal quickly. The sections under it are the license. If the summary and a section ever disagree, the section wins.
+
+Steve Taylor created this software and owns the copyright.
+
+This is a source-available license. It is not an open-source license, and it is not an OSI-approved license. You do not receive a right to sell it, charge for it, or ship it inside another product or service.
+
+You may use, copy, modify, and fork it for your own personal, non-commercial use, at your own risk. There is no warranty.
+
+Crew (the company behind trycrew.com, and its successors) may use, modify, fork, relicense, and adopt this project as its own. That permission does not take away Steve Taylor's right to keep using and developing his copy. He intends to maintain this project until Crew offers an official command-line tool with the same features.
+
+If Crew changes its API and this tool breaks, the maintainer will try to fix it. Open an issue when that happens. That is an intention, not a warranty.
+
+## 1. Copyright
+
+Copyright (c) 2026 Steve Taylor. Steve Taylor created this project and owns the copyright in it, except for third-party material called out in NOTICE.
+
+## 2. Personal, non-commercial permission
+
+You may use, copy, modify, and fork this software for personal, non-commercial use.
+
+Personal, non-commercial use means use by a person for their own household or their own finances, or for private study of the code, where the use is not mainly for commercial advantage and nobody is paying for the software. Running it on your own computer to work with your own Crew account is the use this license is written for.
+
+You may publish a fork for that same personal, non-commercial purpose if you keep this license text and the copyright notice with the fork, and you do not present the fork as an official Crew product.
+
+## 3. What needs written permission
+
+Without prior written permission from Steve Taylor, you may not:
+
+- sell this software, or charge a fee for a copy of it
+- charge for hosting, support, or a service whose value is substantially this software
+- bundle, embed, or redistribute it inside another product or service, whether that product is paid or free (an app, a bank feature, a hosted assistant, an API, or a similar offering)
+- sublicense it to someone else for any of those purposes
+
+## 4. Additional permission for Crew
+
+Crew, the company that operates trycrew.com, together with its successors and assigns, receives a perpetual, irrevocable, royalty-free, worldwide permission to use, copy, modify, fork, relicense, and adopt this project as its own. That permission covers this project as published under this license.
+
+This permission does not limit Steve Taylor. He keeps the right to use, copy, modify, and develop his own copy. He intends to keep maintaining that copy until Crew offers an official command-line tool with 1:1 feature parity with this one. He is willing to add Crew staff as co-maintainers. Naming a co-maintainer does not, by itself, transfer the copyright.
+
+## 5. When the API changes
+
+Crew maintains the API this tool talks to, and Crew may change that API at any time. This project is unofficial and can break. The maintainer will try to fix breakages that are reported in a GitHub issue. That sentence is a statement of intent. It is not a service level, a deadline, or a warranty.
+
+## 6. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+You use this software at your own risk. With `--yes` it can move money and edit bills. A wrong command can move real money. Steve Taylor is not your bank and is not Crew. He is not responsible for transactions on your account.
+
+## 7. Trademarks
+
+This license does not let you use the trademarks "Crew" or "Bangor Savings Bank", and it does not let you say or imply that Crew or Bangor Savings Bank made, sponsors, or endorses this project.
+
+This project is not affiliated with or endorsed by Crew or Bangor Savings Bank. "Crew" is a trademark of its owner.
+
+## 8. This is not the PolyForm Noncommercial License
+
+This is a short custom license. It is not the PolyForm Noncommercial License 1.0.0, and that license's text is not included here. PolyForm's noncommercial definition is broader than the personal-use rule and the no-bundling rule in sections 2 and 3, so those rules are written out in this file instead of being incorporated by reference.
+
+## 9. Crew's own terms still apply
+
+This license covers this code. It does not change Crew's terms of service, and it is not legal advice about those terms. Read Crew's terms before you use their API.

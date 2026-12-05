@@ -1,0 +1,398 @@
+# Command reference
+
+`crew <resource> <verb> [flags]`. Discover one level at a time: `crew --help`, then `crew pockets --help`, then `crew pockets set --help`. Every `--help` has examples.
+
+Global flags:
+
+| Flag | Where | Meaning |
+|---|---|---|
+| `--json` | before the resource, or on the verb | Machine-readable JSON on stdout. Errors are JSON on stderr |
+| `--verbose` | same | One line per request on stderr. Never prints the token |
+| `--version` | `crew --version` | Prints `crew <version>` |
+| `--yes` | write verbs | Send the mutation. Without it, nothing is sent |
+| `--dry-run` | write verbs | Same as the default. Mutually exclusive with `--yes` |
+
+`--json` on the resource itself (`crew pockets --json list`) is not accepted. Use `crew pockets list --json` or `crew --json pockets list`.
+
+Exit codes: `0` ok, `1` network or API error, `2` usage, `3` not logged in or session rejected, `4` refused by a safeguard (duplicate transfer, transaction already on another bill, plan already exists, confirm-name mismatch is usage/2).
+
+Amounts on the CLI are dollars: `200`, `123.45`, `$1,400.50`. The API uses cents. Zero is rejected except where a target balance of zero is meaningful (`pockets set --to 0`).
+
+Names: `--pocket`, `--bill`, `--from`, and `--to` take a name or an id. Exact name wins, then a unique substring. An ambiguous name lists the candidates and exits 2. A value that looks like a Relay id is treated as an id. Prefix `id:` to force that. Write dry-runs that are given ids do not need the network.
+
+Environment:
+
+| Variable | Effect |
+|---|---|
+| `CREW_HOME` | Session directory. Default `~/.crew-api` |
+| `CREW_PHONE` | Default for `auth sms-send` |
+| `CREW_EMAIL` | Default for `auth email-send` |
+| `CREW_TZ` | Time zone for `--since` day boundaries. Default `America/New_York` |
+
+## login
+
+Log in with SMS, then email, in one command. On a terminal, omitted values are prompted and codes are hidden. Without a terminal, pass flags. A missing code after a send exits 2 and names the next `crew login` command. That follow-up continues; it does not send the same code again. Already logged in is a no-op.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--phone` | to start | E.164, US/Canada. Falls back to `CREW_PHONE`, then `config.json` |
+| `--sms-code` | after the text is sent | SMS code |
+| `--email` | when Crew only returns a masked address | Full account email. Falls back to `CREW_EMAIL` |
+| `--email-code` | after the email is sent | Email code |
+
+A single-factor account finishes after `--sms-code`.
+
+```bash
+crew login
+crew login --phone +15551234567 --sms-code 123456 --email you@example.com --email-code 654321
+crew login --sms-code 123456
+crew login --email you@example.com --email-code 654321
+```
+
+Not logged in, every other command exits 3 and says `not logged in: run crew login`.
+
+## auth
+
+The same login, one step per command. Use these when you want to drive each call yourself. `crew login` is the usual path.
+
+### auth sms-send
+
+Text a login code. Optional `--phone` (E.164, US/Canada). Falls back to `CREW_PHONE`, then `config.json`.
+
+```bash
+crew auth sms-send --phone +15551234567
+CREW_PHONE=+15551234567 crew auth sms-send
+```
+
+The phone is not printed back in full. Next: `crew auth sms-verify --code <sms-code>`.
+
+### auth sms-verify
+
+Required `--code`. If SMS was already verified, this is a no-op and prints the next step.
+
+```bash
+crew auth sms-verify --code 123456
+```
+
+### auth email-send
+
+After SMS, when the account is not single-factor. Optional `--email`. If Crew only returned a masked address, `--email` is required.
+
+```bash
+crew auth email-send
+crew auth email-send --email you@example.com
+```
+
+### auth email-verify
+
+Required `--code`. Completes login. If you are already logged in and nothing is pending, this is a no-op.
+
+```bash
+crew auth email-verify --code 654321
+```
+
+### auth status
+
+Show the stage and the next command. No network unless `--check`.
+
+```bash
+crew auth status
+crew auth status --check --json
+```
+
+Not logged in exits other commands with code 3 and `not logged in: run crew login`.
+
+### auth logout
+
+Delete local `session.json` and `pending.json`. Does not revoke the upstream session. Safe to run twice.
+
+```bash
+crew auth logout
+```
+
+### auth token-import
+
+Load a bearer token from stdin or a file. Refuses a token passed any other way.
+
+```bash
+pbpaste | crew auth token-import --stdin
+crew auth token-import --file /tmp/token.txt
+```
+
+## pockets
+
+### pockets list
+
+Cleared balance per pocket. BILL pockets are hidden unless `--all` or `--type BILL`.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--type` | no | Comma list: `SPENDING`, `SAVINGS`, `BILL`, `BILL_RESERVE`, `CREDIT`, `CREDIT_RESERVE` |
+| `--name` | no | Substring filter |
+| `--all` | no | Include BILL pockets |
+
+```bash
+crew pockets list
+crew pockets list --type SAVINGS --json
+crew pockets list --name groceries
+crew pockets list --all
+```
+
+### pockets set
+
+Move money so `--pocket` lands on `--to`. Positive gap comes out of `--from`. Negative gap goes back to `--from`. Dry run by default. Already-at-target is a no-op and sends nothing.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--pocket` | yes | Pocket name or id |
+| `--to` | yes | Target balance in dollars. Zero allowed |
+| `--from` | yes | Source or sink. Must differ from `--pocket` |
+| `--memo` | no | Transfer memo |
+| `--force` | no | Allow a repeat of the same transfer within 10 minutes |
+| `--yes` | no | Execute |
+
+```bash
+crew pockets set --pocket Groceries --to 200 --from Checking
+crew pockets set --pocket Groceries --to 200 --from Checking --yes
+crew pockets set --pocket Groceries --to 0 --from 'Autopilot Funding'
+```
+
+## bills
+
+### bills list
+
+Activated bills, soonest due first. Overdue bills sort first.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--name` | no | Substring filter |
+| `--due-within` | no | Days. Includes overdue |
+| `--overdue` | no | Only overdue |
+| `--all` | no | Include deactivated bills |
+
+```bash
+crew bills list
+crew bills list --due-within 14
+crew bills list --overdue --json
+```
+
+### bills pay-extra
+
+Attach a transaction as an extra payment (`createUnscheduledBillPayment`). Does not mark a scheduled occurrence paid. Dry run by default. With `--yes`, already-on-this-bill is a no-op; on another bill exits 4.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--bill` | yes | Name or id |
+| `--transaction` | yes | Cash transaction id from `transactions list` |
+| `--skip-check` | no | Skip the "already assigned?" read |
+| `--yes` | no | Execute |
+
+```bash
+crew bills pay-extra --bill 'Electric Co' --transaction <txn-id>
+crew bills pay-extra --bill 'Electric Co' --transaction <txn-id> --yes
+```
+
+### bills pay-occurrence
+
+Assign a transaction to one scheduled date (`assignTransactionToBillPaymentByDate`). This is the write that was verified live. Same already-assigned behavior as pay-extra.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--bill` | yes | Name or id |
+| `--transaction` | yes | Cash transaction id |
+| `--date` | yes | Occurrence date `YYYY-MM-DD` |
+| `--skip-check` | no | Skip the pre-check |
+| `--yes` | no | Execute |
+
+```bash
+crew bills pay-occurrence --bill 'Electric Co' --transaction <txn-id> --date 2026-12-15
+crew bills pay-occurrence --bill 'Electric Co' --transaction <txn-id> --date 2026-12-15 --yes
+```
+
+### bills unassign
+
+Detach a transaction. Dry run by default. With `--yes`, a transaction that has no bill is a no-op. Not confirmed live.
+
+```bash
+crew bills unassign --transaction <txn-id>
+crew bills unassign --transaction <txn-id> --yes
+```
+
+### bills update
+
+Edit amount, name, schedule, or the match rule. Omitted fields stay as they are. Match flags merge into the current rule. Min above max exits 2. Dry run by default. Not confirmed live.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--bill` | yes | Name or id |
+| `--amount` | no | Dollars |
+| `--rename` | no | New name |
+| `--match` | no | Match text |
+| `--min-amount`, `--max-amount` | no | Match range, dollars |
+| `--anchor-date`, `--end-date` | no | `YYYY-MM-DD` |
+| `--frequency` | no | `daily`, `weekly`, `bimonthly`, `monthly` |
+| `--interval` | no | Integer |
+| `--auto-adjust` / `--no-auto-adjust` | no | Toggle |
+| `--yes` | no | Execute |
+
+```bash
+crew bills update --bill 'Electric Co' --amount 123.45
+crew bills update --bill 'Internet Co' --max-amount 80.00 --yes
+crew bills update --bill 'City Water' --match 'city water' --min-amount 30 --max-amount 35
+```
+
+Nothing-to-change exits 2 and prints an example.
+
+### bills delete
+
+Archive a bill (`deleteBill`). Exact name only (straight and curly apostrophes compare equal), or an id. A substring is not enough. Dry run by default. This was used live. `undeleteBill` is not a command here.
+
+```bash
+crew bills delete --bill 'Streaming Plus'
+crew bills delete --bill 'Electric Co' --yes
+```
+
+## plan
+
+Pocket-plan allocations (the monthly amount Autopilot aims at a pocket). Not the same as moving the current balance (`transfers` / `pockets set`).
+
+### plan list
+
+```bash
+crew plan list
+crew plan list --pocket Groceries --json
+```
+
+`--pocket` filters by pocket name or nickname. The per-contribution column prefers the API's number. If the API omits it, a weekly amount is `monthly * 84 * interval / 365.25` cents. $123.00 a month, weekly, is $28.29. The text marks derived numbers.
+
+### plan set
+
+Change an existing allocation. Unset fields are copied from the current one. Dry run by default. `updateAllocation` was verified live. Input fields: `allocationId`, `anchorDate`, `endDate`, `frequency`, `frequencyInterval`, `monthlyTargetAmount`, `doNotExceedTarget`, `nickname`.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--pocket` | yes | Pocket name, nickname, allocation id, or pocket id |
+| `--monthly` | no | Monthly target, dollars |
+| `--frequency` | no | `daily`, `weekly`, `bimonthly`, `monthly` |
+| `--interval` | no | Keep current if omitted |
+| `--anchor-date` | no | `YYYY-MM-DD` |
+| `--end-date` | no | `YYYY-MM-DD` |
+| `--nickname` | no | Label |
+| `--do-not-exceed` / `--allow-exceed` | no | Cap |
+| `--yes` | no | Execute |
+
+```bash
+crew plan set --pocket Groceries --monthly 123
+crew plan set --pocket Groceries --monthly 123 --frequency weekly --yes
+```
+
+No allocation for that pocket exits 2 and points at `plan create`.
+
+### plan create
+
+For a pocket that has no allocation. Refuses (exit 4) if one exists. Dry run by default. Not confirmed live. Defaults: weekly, interval 1, do-not-exceed. `--anchor-date` is required.
+
+```bash
+crew plan create --pocket Groceries --monthly 123 --frequency weekly --anchor-date 2026-01-15
+crew plan create --pocket Groceries --monthly 123 --frequency weekly --anchor-date 2026-01-15 --yes
+```
+
+### plan delete
+
+Dry run by default. Execution needs `--yes` and `--confirm-name` equal to the pocket name (or its nickname). Not confirmed live.
+
+```bash
+crew plan delete --pocket Groceries
+crew plan delete --pocket Groceries --confirm-name Groceries --yes
+```
+
+## income
+
+### income list
+
+Read-only paycheck / funding plans and yearly totals. There is no create, edit, or delete.
+
+```bash
+crew income list
+crew income list --json
+```
+
+## autopilot
+
+### autopilot status
+
+Reserve total, funding pocket, next funding estimate, projected shortfall, and a derived "not enough for your bills" banner.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--plans` | no | Also list income plans and pocket-plan allocations |
+| `--rows` | no | Projection rows to print. Default 5 |
+
+```bash
+crew autopilot status
+crew autopilot status --plans --rows 10
+crew autopilot status --json
+```
+
+A failed section is reported in `section_errors` and does not drop the sections that worked. Auth failures still stop the command.
+
+## transactions
+
+### transactions list
+
+Newest first, on the spend account.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--since` | no | `YYYY-MM-DD`, or `30d` / `12w` / `3m`. Default `30d` |
+| `--pocket` | no | Name or id |
+| `--limit` | no | Default 50. Pages internally |
+
+```bash
+crew transactions list
+crew transactions list --since 90d --limit 100 --json
+crew transactions list --since 2026-11-01 --pocket Groceries
+```
+
+The list document asks for a `bill` on each row when the API returns one. `pay-extra` pre-checks with the activity detail query, which does select `bill`.
+
+## transfers
+
+### transfers destinations
+
+Every pocket and account a transfer can name, with ids. `--name` is a substring filter. A failed extra section is reported; pockets from the main read still show.
+
+```bash
+crew transfers destinations
+crew transfers destinations --name savings --json
+```
+
+### transfers create
+
+Move a fixed amount. Dry run by default. `initiateTransfer` was used live. No idempotency key: the same from, to, and amount within 10 minutes exits 4 unless `--force`. A network error during `--yes` leaves the attempt logged, and the next identical command is refused until you have looked at recent transactions.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--from` | yes | Name or id |
+| `--to` | yes | Name or id. Must differ |
+| `--amount` | yes | Dollars, greater than zero |
+| `--memo` | no | Memo |
+| `--force` | no | Override the 10-minute duplicate guard |
+| `--yes` | no | Execute |
+
+```bash
+crew transfers create --from Checking --to Groceries --amount 123.45
+crew transfers create --from Checking --to Groceries --amount 123.45 --yes
+crew transfers create --from 'Autopilot Funding' --to Groceries --amount 50 --memo 'top up'
+```
+
+## JSON shape
+
+Success JSON is the same object the text view is built from, plus `dry_run` / `executed` / `noop` on writes. A dry-run includes `operation`, `summary`, `variables`, and `query`.
+
+```bash
+crew pockets list --json
+crew transfers create --from Checking --to Groceries --amount 123.45 --json
+```
+
+Do not pipe a session file into anything except `auth token-import`.

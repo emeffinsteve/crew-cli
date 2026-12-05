@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crew-cli"
+dynamic = ["version"]
+description = "Unofficial command-line client for the Crew (trycrew.com) banking API"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Crew-CLI-Source-Available"
+authors = [{name = "Steve Taylor"}]
+keywords = ["crew", "trycrew", "cli", "banking"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/emeffinsteve/crew-cli"
+Documentation = "https://github.com/emeffinsteve/crew-cli/blob/main/docs/commands.md"
+Issues = "https://github.com/emeffinsteve/crew-cli/issues"
+Source = "https://github.com/emeffinsteve/crew-cli"
+
+[project.scripts]
+crew = "crewcli.cli:console_main"
+
+[tool.setuptools.dynamic]
+version = {attr = "crewcli.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

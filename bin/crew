@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+import os
+import sys
+
+root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(root, "src"))
+from crewcli.cli import main
+
+sys.exit(main())

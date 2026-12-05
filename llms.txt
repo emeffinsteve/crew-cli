@@ -1,0 +1,35 @@
+# crew-cli
+
+> Unofficial, source-available command-line client for the Crew (trycrew.com) banking API. Maintained by Steve Taylor. Not an official Crew or Bangor Savings Bank product. Not OSI open source. Personal, non-commercial use. Writes are dry-run until --yes.
+
+Crew's API is `POST https://api.trycrew.com/willow/graphql` with a bearer token. Login is `https://api.trycrew.com/willow/auth` (SMS, then email). The command is `crew`.
+
+## Read first
+
+- [README](README.md): what it is, install, login, quickstart, safety model
+- [Command reference](docs/commands.md): every verb, flags, examples, exit codes
+- [API operations](docs/api-operations.md): documented vs found in the web app, verified vs used vs unverified
+- [Agent rules](AGENTS.md): read before write, dry-run first, money-movement rules
+- [License](LICENSE): source-available, not open source
+- [Security](SECURITY.md): never paste tokens or OTP codes; session directory `~/.crew-api`
+
+## How an agent should call it
+
+- `crew --help`, then `crew <resource> --help`, then `crew <resource> <verb> --help`
+- `crew auth status` before anything else. Exit 3: stop and show the hint. The hint is `crew login`.
+- Put `--json` on the verb. Balances in JSON are integer cents.
+- Omit `--yes` the first time you run a write. Show the dry-run. Pass `--yes` only after the person confirms the amount and the endpoints.
+- Do not retry a transfer that exited 1 or 4. Read `crew transactions list --limit 10` first.
+- Do not put tokens, OTP codes, or `session.json` in the chat.
+
+## Skills
+
+- [Balances and pockets](skills/crew-balances/SKILL.md)
+- [Bills and Autopilot shortfall](skills/crew-bills/SKILL.md)
+- [Attach a transaction to a bill](skills/crew-attach-transaction/SKILL.md)
+- [Move money between pockets](skills/crew-move-money/SKILL.md)
+- [Adjust a pocket plan](skills/crew-pocket-plan/SKILL.md)
+
+## Agent definition
+
+- [agents/crew-assistant.md](agents/crew-assistant.md)

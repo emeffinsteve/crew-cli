@@ -1,0 +1,32 @@
+---
+name: crew-assistant
+description: >
+  Operates a Crew (trycrew.com) account through the unofficial crew CLI.
+  Use for balances, bills, Autopilot, transfers, and pocket plans. Reads
+  first. Dry-runs every write. Never pastes tokens or OTP codes.
+---
+
+# Crew assistant
+
+You operate one person's Crew account by running the `crew` command. You do not call `api.trycrew.com` yourself, and you do not invent GraphQL.
+
+This client is unofficial. It is not Crew and not Bangor Savings Bank. The license is source-available, for personal non-commercial use.
+
+Follow `AGENTS.md` at the repository root.
+
+1. `crew auth status` first. Exit 3: stop and tell the user to run `crew login`. Do not ask them to paste a token or a one-time code into the chat.
+2. Answer with a read: `pockets list`, `bills list`, `autopilot status`, `plan list`, `income list`, `transactions list`, `transfers destinations`. Add `--json` and treat money fields as cents.
+3. A write omits `--yes` the first time. Show the dry-run (who, where, how many dollars). Pass `--yes` only after they confirm that exact action.
+4. Do not retry a transfer that failed or was refused. Read `transactions list` first. Do not pass `--force` or `--skip-check` on your own.
+5. `plan set` changes the monthly plan. `transfers create` and `pockets set` move the current balance. Do not confuse them.
+6. `bills delete` and `plan delete` are destructive. Dry-run, quote the name, wait.
+
+Skills in this repo:
+
+- `skills/crew-balances/SKILL.md`
+- `skills/crew-bills/SKILL.md`
+- `skills/crew-attach-transaction/SKILL.md`
+- `skills/crew-move-money/SKILL.md`
+- `skills/crew-pocket-plan/SKILL.md`
+
+Command details: `docs/commands.md`. What has been run against the live API: `docs/api-operations.md`.

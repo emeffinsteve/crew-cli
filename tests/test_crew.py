@@ -63,7 +63,7 @@ class Fake:
             return C.Response(200, {}, json.dumps({"phone_id": "phone-example-1"}))
         if url.endswith("/auth/auth_sms_otp"):
             return C.Response(200, {"authorization": "Bearer SMSTOKEN"},
-                              json.dumps({"email": "s***@x.com", "isSingleFactor": self.single_factor}))
+                              json.dumps({"email": "y***@example.com", "isSingleFactor": self.single_factor}))
         if url.endswith("/auth/send_email_otp"):
             assert headers["Authorization"] == "Bearer SMSTOKEN"
             return C.Response(200, {"authorization": "Bearer EMAILSTEP"}, json.dumps({"email_id": "email-example-1"}))
@@ -144,31 +144,32 @@ class Fake:
                     "firstUpcomingPayment": {"id": "bp-" + n, "expectedDate": due},
                     "firstLatePayment": late, "lastPayment": None, "reassignmentRule": rule}
         return [
-            b(B_ELEC, "Electric Co", 12345, "2026-12-15"),
-            b(B_NET, "Internet Co", 8000, "2026-12-20",
+            b(B_ELEC, "Electric Co", 12345, "2030-01-15"),
+            b(B_NET, "Internet Co", 8000, "2030-01-20",
               rule={"id": "r1", "match": "internet co", "minAmount": 2000, "maxAmount": 20000,
                     "transactionType": "CARD", "debitCard": None}),
-            b(B_WATER, "Water Utility", 4500, "2026-12-22",
-              late={"id": "l", "expectedDate": "2026-12-02"}),
-            b(B_NET2, "Internet Co Plus", 1000, "2026-12-28"),
+            b(B_WATER, "Water Utility", 4500, "2030-01-22",
+              late={"id": "l", "expectedDate": "2030-01-03"}),
+            b(B_NET2, "Internet Co Plus", 1000, "2030-01-28"),
         ]
 
     def op_AutopilotPlanOverview(self, v):
+        # January 2030. Reserve funding is WEEKLY on Wednesday: 2030-01-02 then 2030-01-09.
         return ok({"currentUser": {"id": "u1", "spendAccount": {"id": A1, "permittedActions": {"billCreateBulk": True},
             "billReserve": {
                 "id": "br", "enabled": True, "recalculating": False, "totalReservedAmount": 100000,
-                "estimatedNextFundingAmount": 80000, "nextFundingDate": "2026-12-12",
-                "settings": {"funding": {"adjustForOverage": True, "anchorDate": "2026-01-02",
+                "estimatedNextFundingAmount": 80000, "nextFundingDate": "2030-01-09",
+                "settings": {"funding": {"adjustForOverage": True, "anchorDate": "2030-01-02",
                                          "autoAdjustBillAmounts": False, "frequency": "WEEKLY", "frequencyInterval": 1,
                                          "subaccount": {"id": AUTO, "displayName": "Autopilot Funding",
                                                         "clearedBalance": -2500}}},
                 "bills": self._bills(),
                 "billPayments": {"currentMonth": [
-                    {"id": "bp-arm", "expectedDate": "2026-12-02", "expectedAmount": 4500, "status": "OVERDUE",
+                    {"id": "bp-water", "expectedDate": "2030-01-03", "expectedAmount": 4500, "status": "OVERDUE",
                      "bill": {"id": B_WATER, "name": "Water Utility"}}], "future": []},
                 "paidBillPayments": [],
                 "activeFundingPlans": [{"id": FP1, "name": "Paycheck", "type": "PAYCHECK", "amount": 200000,
-                                        "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2026-12-11",
+                                        "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2030-01-09",
                                         "fundingAmountPerEvent": 100000, "amountPerYear": 2400000,
                                         "reassignmentRule": None}],
                 "allocations": [{"id": ALLOC_GROC, "type": "POCKET", "monthlyTargetAmount": 10000, "amountPerYear": 360000},
@@ -179,8 +180,8 @@ class Fake:
         return ok({"currentUser": {"id": "u1", "spendAccount": {"id": A1, "billReserve": {
             "id": "br", "enabled": True, "recalculating": False, "totalFundingAdjustment": 0,
             "totalReservedAmount": 100000, "cushionBalance": 0, "cushionDaysCovered": 0, "cushionFull": False,
-            "nextFundingDate": "2026-12-12", "previousFundingDate": "2026-11-28",
-            "projectedNsfDate": "2026-12-18", "projectedNsfPayment": None,
+            "nextFundingDate": "2030-01-09", "previousFundingDate": "2030-01-02",
+            "projectedNsfDate": "2030-01-18", "projectedNsfPayment": None,
             "nextFundingPlan": None, "activeFundingPlans": [],
             "allocations": [], "bills": [],
             "stagingSubaccount": {"id": "st", "clearedBalance": 100000},
@@ -190,14 +191,14 @@ class Fake:
 
     def op_AutopilotReserveProjectionScreen(self, v):
         return ok({"currentUser": {"id": "u1", "spendAccount": {"id": A1, "billReserve": {
-            "id": "br", "projectedNsfDate": "2026-12-18", "nextFundingDate": "2026-12-12",
+            "id": "br", "projectedNsfDate": "2030-01-18", "nextFundingDate": "2030-01-09",
             "totalFundingAdjustment": 0, "permittedActions": {"billReserveTopUp": True},
             "settings": {"funding": {"adjustForOverage": True, "subaccount": {"id": AUTO, "displayName": "Autopilot Funding"}}},
             "autopilotReserveProjection": {
-                "asOfDate": "2026-12-05", "openingBalance": 100000, "maximumBalance": 600000,
-                "firstNegative": {"date": "2026-12-18", "balance": -12000},
-                "lowPoint": {"date": "2026-12-18", "balance": -12000},
-                "rows": [{"date": "2026-12-15", "amount": -12345, "balance": 570391,
+                "asOfDate": "2030-01-06", "openingBalance": 100000, "maximumBalance": 600000,
+                "firstNegative": {"date": "2030-01-18", "balance": -12000},
+                "lowPoint": {"date": "2030-01-18", "balance": -12000},
+                "rows": [{"date": "2030-01-15", "amount": -12345, "balance": 87655,
                           "events": [{"name": "Electric Co", "amount": -12345, "type": "BILL", "sourceId": B_ELEC}]}],
             }}}}})
 
@@ -217,17 +218,17 @@ class Fake:
             return ok({"account": {"id": A1, "type": "SPEND", "clearedBalance": 123456, "overallBalance": 123456,
                                     "primarySubaccount": {"id": CHK},
                                     "cashTransactions": {"pageInfo": {"hasNextPage": True, "endCursor": "c1"},
-                                                         "edges": [{"node": node(TXN1, "2026-12-04T10:00:00Z", -4000, "Corner Market")},
-                                                                   {"node": node(TXN2, "2026-12-03T10:00:00Z", -2500, "City Transit")}]},
+                                                         "edges": [{"node": node(TXN1, "2030-01-04T10:00:00Z", -4000, "Corner Market")},
+                                                                   {"node": node(TXN2, "2030-01-03T10:00:00Z", -2500, "City Transit")}]},
                                     "pendingCheckDeposits": []}})
         return ok({"account": {"id": A1, "cashTransactions": {
             "pageInfo": {"hasNextPage": False, "endCursor": None},
-            "edges": [{"node": node(mkid("CashTransaction", 3), "2026-12-01T10:00:00Z", -999, "Example Cafe")}]},
+            "edges": [{"node": node(mkid("CashTransaction", 3), "2030-01-01T10:00:00Z", -999, "Example Cafe")}]},
             "pendingCheckDeposits": []}})
 
     def op_ActivityDetail(self, v):
         return ok({"currentUser": {"id": "u1", "spendAccount": {"id": A1, "billReserve": {"id": "br", "bills": [], "paycheckFundingPlans": []}}},
-                   "cashTransaction": {"id": v["activityId"], "amount": -5000, "title": "x", "occurredAt": "2026-12-01",
+                   "cashTransaction": {"id": v["activityId"], "amount": -5000, "title": "x", "occurredAt": "2030-01-01",
                                        "status": "CLEARED", "isMarkedAsBill": bool(self.txn_bill), "bill": self.txn_bill,
                                        "subaccount": None}})
 
@@ -246,7 +247,7 @@ class Fake:
     def op_CreateUnscheduledBillPayment(self, v):
         return ok({"createUnscheduledBillPayment": {"result": {
             "id": "bp1", "expectedDate": None, "expectedAmount": None, "actualAmount": 5000,
-            "actualDate": "2026-12-01", "status": "PAID", "skipped": False,
+            "actualDate": "2030-01-01", "status": "PAID", "skipped": False,
             "bill": {"id": v["input"]["billId"], "name": "Electric Co"},
             "cashTransaction": {"id": v["input"]["cashTransactionId"], "subaccount": {"id": GROC, "displayName": "Groceries"}}}}})
 
@@ -271,12 +272,12 @@ class Fake:
     def op_ArchiveBill(self, v):
         return ok({"deleteBill": {"result": {"id": v["input"]["billId"]}}})
 
-    def _alloc(self, aid, pocket_id, pocket, monthly, freq="WEEKLY", interval=1, anchor="2026-01-15",
+    def _alloc(self, aid, pocket_id, pocket, monthly, freq="WEEKLY", interval=1, anchor="2030-01-02",
                do_not_exceed=True, per=None, nick=None):
         return {"id": aid, "nickname": nick, "monthlyTargetAmount": monthly, "perOccurrenceAmount": per,
                 "doNotExceedTarget": do_not_exceed, "frequency": freq, "frequencyInterval": interval,
                 "anchorDate": anchor, "endDate": None,
-                "firstUpcomingPayment": {"id": "ap-" + pocket, "expectedDate": "2026-12-11"},
+                "firstUpcomingPayment": {"id": "ap-" + pocket, "expectedDate": "2030-01-09"},
                 "targetAccount": {"id": A1, "displayName": "Household Checking"},
                 "targetSubaccount": {"id": pocket_id, "displayName": pocket, "targetAmount": None,
                                      "belongsToCurrentUser": True, "owner": {"displayName": "Casey Example"},
@@ -304,14 +305,14 @@ class Fake:
     def op_BudgetIncomeScreen(self, v):
         plan = {"id": FP1, "name": "Paycheck", "type": "PAYCHECK", "amount": 200000, "amountPerYear": 2400000,
                 "fundingAmountPerEvent": 100000, "fundingAmountPerYear": 2400000,
-                "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2026-12-11",
+                "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2030-01-09",
                 "reassignmentRule": {"id": "rr", "match": "payroll", "minAmount": 150000, "maxAmount": 300000,
                                      "transactionType": "ACH"},
-                "fundingEvents": [{"id": "fe1", "expectedDate": "2026-12-11", "expectedAmount": 200000,
+                "fundingEvents": [{"id": "fe1", "expectedDate": "2030-01-09", "expectedAmount": 200000,
                                    "neededAmount": 180000, "actualAmount": None, "skipped": False, "isLate": False,
                                    "displayName": "Paycheck", "cashTransaction": None,
                                    "fundingPlan": {"id": FP1, "name": "Paycheck"}}]}
-        return ok({"earliestUpcomingFundingDate": "2026-12-11",
+        return ok({"earliestUpcomingFundingDate": "2030-01-09",
                    "currentUser": {"id": "u1", "spendAccount": {"id": A1, "billReserve": {
                        "id": "br",
                        "settings": {"funding": {"subaccount": {"id": AUTO}}},
@@ -320,13 +321,13 @@ class Fake:
                        "activeFundingPlans": [plan],
                        "paycheckFundingPlans": [{"id": FP1, "name": "Paycheck", "type": "PAYCHECK", "amount": 200000,
                                                  "frequency": "BIMONTHLY", "frequencyInterval": 1,
-                                                 "anchorDate": "2026-12-11", "fundingAmountPerEvent": 100000,
+                                                 "anchorDate": "2030-01-09", "fundingAmountPerEvent": 100000,
                                                  "amountPerYear": 2400000, "reassignmentRule": plan["reassignmentRule"]}],
                    }}}})
 
     def op_PaycheckFundingPlanDetails(self, v):
         return ok({"fundingPlan": {"id": v["id"], "name": "Paycheck", "type": "PAYCHECK", "amount": 200000,
-                                   "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2026-12-11",
+                                   "frequency": "BIMONTHLY", "frequencyInterval": 1, "anchorDate": "2030-01-09",
                                    "fundingAmountPerEvent": 100000, "account": {"id": A1}, "billReserve": {"id": "br"},
                                    "reassignmentRule": {"id": "rr", "match": "payroll", "minAmount": 150000, "maxAmount": 300000,
                                                         "transactionType": "ACH"},
@@ -563,7 +564,7 @@ class TestReads(Base):
         data = json.loads(out)["bills"]
         self.assertEqual(data[0]["name"], "Water Utility")  # overdue first
         code, out, _ = self.run_cli("bills", "list")
-        self.assertIn("OVERDUE since 2026-12-02", out)
+        self.assertIn("OVERDUE since 2030-01-03", out)
         self.assertIn("$123.45", out)
         code, out, _ = self.run_cli("bills", "list", "--overdue", "--json")
         self.assertEqual([b["name"] for b in json.loads(out)["bills"]], ["Water Utility"])
@@ -578,6 +579,12 @@ class TestReads(Base):
         self.assertTrue(d["banner_not_enough_for_bills"])
         self.assertEqual(d["reserve"]["total_reserved"], 100000)
         self.assertEqual(d["funding"]["pocket"], "Autopilot Funding")
+        self.assertEqual(d["funding"]["previous_funding_date"], "2030-01-02")
+        self.assertEqual(d["funding"]["next_funding_date"], "2030-01-09")
+        self.assertEqual(d["projection"]["asOfDate"], "2030-01-06")
+        self.assertEqual(d["shortfall"]["projected_nsf_date"], "2030-01-18")
+        row = d["projection"]["rows"][0]
+        self.assertEqual(row["balance"], d["projection"]["openingBalance"] + row["amount"])
 
     def test_autopilot_section_error_is_isolated(self):
         self.fake.fail_ops.add("AutopilotReserveProjectionScreen")
@@ -588,13 +595,13 @@ class TestReads(Base):
         self.assertIsNotNone(d["reserve"]["total_reserved"])
 
     def test_transactions_paginates_filters_and_sorts(self):
-        code, out, _ = self.run_cli("transactions", "list", "--since", "2026-12-01", "--pocket", "Groceries",
+        code, out, _ = self.run_cli("transactions", "list", "--since", "2030-01-01", "--pocket", "Groceries",
                                     "--limit", "3", "--json")
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(out)["count"], 3)
         v = self.fake.last_txn_vars
         self.assertEqual(v["searchFilters"]["subaccountId"], GROC)
-        self.assertTrue(v["searchFilters"]["occurredAt"]["gte"].startswith("2026-12-01T"))
+        self.assertTrue(v["searchFilters"]["occurredAt"]["gte"].startswith("2030-01-01T"))
         self.assertEqual(v["sort"], {"field": "OCCURRED_AT", "direction": "DESC"})
         self.assertEqual(v["accountId"], A1)
 
@@ -837,11 +844,11 @@ class TestPlanAndIncome(Base):
         code, out, _ = self.run_cli("plan", "list", "--json")
         self.assertEqual(code, 0, out)
         rows = json.loads(out)["allocations"]
-        fuel = next(a for a in rows if a["pocket"] == "Groceries")
-        self.assertEqual(fuel["monthly"], 10000)
-        self.assertEqual(fuel["frequency"], "WEEKLY")
-        self.assertEqual(fuel["per_contribution"], 2300)
-        self.assertFalse(fuel["per_contribution_derived"])
+        groceries = next(a for a in rows if a["pocket"] == "Groceries")
+        self.assertEqual(groceries["monthly"], 10000)
+        self.assertEqual(groceries["frequency"], "WEEKLY")
+        self.assertEqual(groceries["per_contribution"], 2300)
+        self.assertFalse(groceries["per_contribution_derived"])
         self.assertIn("Groceries", self.run_cli("plan", "list")[1])
         self.assertIn("$23.00", self.run_cli("plan", "list")[1])
 
@@ -855,7 +862,7 @@ class TestPlanAndIncome(Base):
         self.assertEqual(inp["monthlyTargetAmount"], 12300)
         self.assertEqual(inp["frequency"], "WEEKLY")
         self.assertEqual(inp["frequencyInterval"], 1)
-        self.assertEqual(inp["anchorDate"], "2026-01-15")
+        self.assertEqual(inp["anchorDate"], "2030-01-02")
         self.assertTrue(inp["doNotExceedTarget"])
         self.assertEqual(self.gql_calls()[-1]["payload"]["operationName"], "ExistingPocketAllocation")
         self.assertFalse(any(c["payload"].get("operationName") == "UpdatePocketAllocation" for c in self.gql_calls()))
@@ -870,14 +877,14 @@ class TestPlanAndIncome(Base):
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["payload"]["variables"]["input"]["monthlyTargetAmount"], 12300)
         code, _, err = self.run_cli("plan", "create", "--pocket", "Groceries", "--monthly", "123",
-                                    "--frequency", "weekly", "--anchor-date", "2026-01-15")
+                                    "--frequency", "weekly", "--anchor-date", "2030-01-16")
         self.assertEqual(code, 4)
         self.assertIn("already", err)
 
     def test_plan_create_and_delete(self):
         # Checking has no allocation
         code, out, _ = self.run_cli("plan", "create", "--pocket", "Checking", "--monthly", "50",
-                                    "--frequency", "weekly", "--anchor-date", "2026-01-15", "--json")
+                                    "--frequency", "weekly", "--anchor-date", "2030-01-16", "--json")
         self.assertEqual(code, 0, out)
         d = json.loads(out)
         self.assertEqual(d["variables"]["input"]["targetSubaccountId"], CHK)
@@ -886,7 +893,7 @@ class TestPlanAndIncome(Base):
         self.assertTrue(d["variables"]["input"]["doNotExceedTarget"])
         self.assertTrue(d["dry_run"])
         code, out, _ = self.run_cli("plan", "create", "--pocket", "Checking", "--monthly", "50",
-                                    "--frequency", "weekly", "--anchor-date", "2026-01-15", "--yes")
+                                    "--frequency", "weekly", "--anchor-date", "2030-01-16", "--yes")
         self.assertEqual(code, 0, out)
         self.assertTrue(any(c["payload"].get("operationName") == "CreatePocketAllocation" for c in self.gql_calls()))
         # delete requires confirm-name on --yes
@@ -908,7 +915,7 @@ class TestPlanAndIncome(Base):
         code, out, _ = self.run_cli("income", "list", "--json")
         self.assertEqual(code, 0, out)
         d = json.loads(out)
-        self.assertEqual(d["earliest_upcoming_funding_date"], "2026-12-11")
+        self.assertEqual(d["earliest_upcoming_funding_date"], "2030-01-09")
         self.assertEqual(d["plans"][0]["name"], "Paycheck")
         self.assertEqual(d["plans"][0]["fundingAmountPerEvent"], 100000)
         self.assertEqual(d["plans"][0]["sourceAccount"]["id"], A1)
@@ -916,20 +923,20 @@ class TestPlanAndIncome(Base):
 
     def test_pay_occurrence(self):
         code, out, _ = self.run_cli("bills", "pay-occurrence", "--bill", B_ELEC, "--transaction", TXN1,
-                                    "--date", "2026-12-15")
+                                    "--date", "2030-01-15")
         self.assertEqual(code, 0, out)
         self.assertIn("DRY RUN", out)
         self.assertIn("AssignTransactionToBillPaymentByDate", out)
         self.assertEqual(self.fake.calls, [])  # id-form dry-run is offline
         code, out, _ = self.run_cli("bills", "pay-occurrence", "--bill", "Electric", "--transaction", TXN1,
-                                    "--date", "2026-12-15", "--yes")
+                                    "--date", "2030-01-15", "--yes")
         self.assertEqual(code, 0, out)
         sent = [c for c in self.gql_calls() if c["payload"].get("operationName") == "AssignTransactionToBillPaymentByDate"]
         self.assertEqual(sent[0]["payload"]["variables"]["input"],
-                         {"billId": B_ELEC, "cashTransactionId": TXN1, "expectedDate": "2026-12-15"})
+                         {"billId": B_ELEC, "cashTransactionId": TXN1, "expectedDate": "2030-01-15"})
         self.assertIn("date", sent[0]["payload"]["variables"])
         code, _, err = self.run_cli("bills", "pay-occurrence", "--bill", B_ELEC, "--transaction", TXN1,
-                                    "--date", "15/12/2026")
+                                    "--date", "15/01/2030")
         self.assertEqual(code, 2)
         self.assertIn("YYYY-MM-DD", err)
 
@@ -949,6 +956,60 @@ class TestPlanAndIncome(Base):
         self.assertEqual((cents, derived), (2300, False))
         self.assertEqual(ops.per_contribution(8000, "MONTHLY", 1)[0], 8000)
 
+
+
+class TestTimeZone(unittest.TestCase):
+    def test_crew_tz_override(self):
+        with unittest.mock.patch.dict(os.environ, {"CREW_TZ": "Pacific/Honolulu"}):
+            self.assertEqual(ops.local_tz().key, "Pacific/Honolulu")
+
+    def test_unknown_crew_tz_falls_back_to_utc(self):
+        with unittest.mock.patch.dict(os.environ, {"CREW_TZ": "Not/AZone"}):
+            self.assertEqual(ops.local_tz(), ops.timezone.utc)
+
+    def test_system_zone_when_crew_tz_unset(self):
+        env = {k: v for k, v in os.environ.items() if k != "CREW_TZ"}
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            tz = ops.local_tz()
+            self.assertIsNotNone(tz.utcoffset(ops.datetime.now()))
+
+    def test_zone_name_from_localtime_when_tzinfo_has_no_key(self):
+        env = {k: v for k, v in os.environ.items() if k != "CREW_TZ"}
+
+        class _Fixed:
+            def astimezone(self):
+                return self
+
+            tzinfo = ops.timezone.utc
+
+        class _Clock:
+            @staticmethod
+            def now(tz=None):
+                return _Fixed()
+
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(ops, "datetime", _Clock), \
+                unittest.mock.patch("os.path.realpath", return_value="/usr/share/zoneinfo/Pacific/Honolulu"):
+            self.assertEqual(ops.local_tz().key, "Pacific/Honolulu")
+
+    def test_utc_when_system_zone_cannot_be_determined(self):
+        env = {k: v for k, v in os.environ.items() if k != "CREW_TZ"}
+
+        class _Bare:
+            def astimezone(self):
+                return self
+
+            tzinfo = None
+
+        class _Clock:
+            @staticmethod
+            def now(tz=None):
+                return _Bare()
+
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(ops, "datetime", _Clock), \
+                unittest.mock.patch("os.path.realpath", side_effect=OSError("missing")):
+            self.assertEqual(ops.local_tz(), ops.timezone.utc)
 
 
 if __name__ == "__main__":

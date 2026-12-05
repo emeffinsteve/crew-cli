@@ -1,0 +1,26 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import PageFoot from "../../../components/PageFoot.astro";
+import { editUrl, url } from "../../../lib/paths";
+const md = url("tools/downloads.md");
+const files = [
+  ["schema.graphql", "Root fields and the input types this repository describes. Incomplete on purpose."],
+  ["openapi-auth.yaml", "The four auth calls, OpenAPI 3.1, reconstructed."],
+  ["errors.json", "The errors we have seen, with retry hints. Not a full catalog."],
+  ["crew.postman_collection.json", "Auth plus one currentUser query. Token variable is CREW_TOKEN."],
+];
+---
+<DocsLayout title="Downloads" description="Schema, auth OpenAPI, error JSON, and a Postman collection. All reconstructed." section="tools" current="downloads" markdownHref={md} kind="Tool" wide>
+  <h1 class="crew-headline">Downloads</h1>
+  <p style="font-size:var(--text-lg)">Machine-readable files rebuilt from this repository. They are not Crew's spec. The schema header says it can drift.</p>
+  <div>
+    {files.map(([name, blurb]) => (
+      <a class="p-result" href={url(`tools/downloads/${name}`)}>
+        <span class="p-result__t" style="font-family:var(--font-mono)">{name}</span>
+        <span style="color:var(--color-text-secondary)">{blurb}</span>
+      </a>
+    ))}
+  </div>
+  <p>A Bruno collection for the same auth calls is in the repo at <code>site/public/downloads/bruno/</code>. Import that folder in Bruno. It is not generated from a live schema.</p>
+  <PageFoot source="Generated at build from the operation index" editHref={editUrl("site/src/lib/artifacts.ts")} markdownHref={md} />
+</DocsLayout>

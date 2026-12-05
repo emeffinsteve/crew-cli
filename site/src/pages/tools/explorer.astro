@@ -1,0 +1,206 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { editUrl, GQL_URL, url } from "../../lib/paths";
+const md = url("tools/explorer.md");
+const examples = [
+  {
+    label: "Balances by pocket",
+    kind: "Q",
+    money: false,
+    cli: "crew pockets list --json",
+    query: `query AllAccounts {\n  currentUser {\n    spendAccount {\n      id\n      displayName\n      clearedBalance\n      subaccounts { id displayName clearedBalance }\n    }\n  }\n}`,
+  },
+  {
+    label: "Bills",
+    kind: "Q",
+    money: false,
+    cli: "crew bills list --json",
+    query: `query BillDetailsScreen($billId: ID!, $date: Date!) {\n  bill: node(id: $billId) {\n    ... on Bill { id name amount }\n  }\n}`,
+    variables: `{\n  "billId": "example-bill",\n  "date": "2026-12-05"\n}`,
+  },
+  {
+    label: "Move $123.45 to Groceries",
+    kind: "M",
+    money: true,
+    cli: "crew transfers create --from Checking --to Groceries --amount 123.45 --yes",
+    query: `mutation InitiateTransferRuth($input: InitiateTransferInput!) {\n  initiateTransfer(input: $input) {\n    result { id amount }\n  }\n}`,
+    variables: `{\n  "input": {\n    "accountFromId": "example-checking",\n    "accountToId": "example-groceries",\n    "amount": 12345\n  }\n}`,
+  },
+];
+---
+<DocsLayout title="Explorer" description="An offline editor that writes curl and crew commands. Sending from the browser is off until you enable it. CORS is untested." section="tools" current="explorer" wide markdownHref={md} kind="Tool" evidence="Unknown">
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("tools/explorer/")}>Tools</a><span>›</span><span>Explorer</span></nav>
+  <h1 class="crew-headline">Explorer</h1>
+  <div class="p-meta">
+    <span class="crew-badge crew-badge--strong" id="mode-offline">Offline editor</span>
+    <span class="crew-badge crew-badge--success" id="mode-read"><span class="crew-badge__dot"></span>Read only</span>
+  </div>
+  <p style="font-size:var(--text-lg);max-width:760px">Write a query and copy a command you run yourself. Nothing is sent until you turn on "Send from this browser." That switch is off because Crew's CORS policy for this site is untested.</p>
+  <div class="crew-callout crew-callout--warning" role="note">
+    <span class="crew-callout__label">This token can move money</span>
+    <div class="crew-callout__body">Only paste your own token, and only if you enable send. It stays in this tab's memory. It is not saved, and it is not sent anywhere except {GQL_URL}.</div>
+  </div>
+  <div class="p-exp" id="explorer">
+    <div class="p-panel">
+      <div class="crew-card" style="padding:var(--space-4);gap:var(--space-1)">
+        <p class="p-railhead" style="padding:var(--space-2) var(--space-3) 0">Examples</p>
+        <div id="examples"></div>
+      </div>
+      <div class="crew-card" style="padding:var(--space-4) var(--space-6);gap:var(--space-2)">
+        <button type="button" class="p-switch" id="allow-writes" role="switch" aria-checked="false"><span class="p-switch__track"></span>Allow mutations</button>
+        <p class="p-caption" id="write-hint">Read only. Mutations are blocked until you turn this on.</p>
+        <button type="button" class="p-switch" id="allow-send" role="switch" aria-checked="false"><span class="p-switch__track"></span>Send from this browser</button>
+        <p class="p-caption">Off by default. CORS is untested. You accept that a send might fail, or might succeed against your live account.</p>
+      </div>
+      <label class="crew-field" id="token-field" hidden>
+        <span class="crew-field__label">Token</span>
+        <input class="crew-input crew-input--mono" id="token" type="password" autocomplete="off" placeholder="Held in memory only" />
+        <span class="crew-field__hint">Sent only to api.trycrew.com as a bearer token, and only when you press Send.</span>
+      </label>
+    </div>
+    <div class="p-panel">
+      <p class="p-label" style="margin:0">Query</p>
+      <textarea class="p-editor" id="query" spellcheck="false" aria-label="GraphQL query"></textarea>
+      <p class="p-label" style="margin:0">Variables</p>
+      <textarea class="p-editor" id="variables" spellcheck="false" aria-label="Variables JSON" style="min-height:8rem"></textarea>
+      <p class="p-caption">Field lists come from the documents in this repository, snapshot 2026-12-05. Crew has introspection turned off, so this box does not autocomplete a full schema.</p>
+    </div>
+    <div class="p-panel" id="out"></div>
+  </div>
+  <PageFoot source="Reconstructed documents in src/crewcli/queries.py" editHref={editUrl("site/src/pages/tools/explorer.astro")} markdownHref={md} />
+</DocsLayout>
+<script id="explorer-data" type="application/json" set:html={JSON.stringify({ examples, endpoint: GQL_URL })}></script>
+<script>
+  const data = JSON.parse(document.getElementById("explorer-data").textContent);
+  const state = { sel: 0, writes: false, send: false, armed: false };
+  const qEl = document.getElementById("query");
+  const vEl = document.getElementById("variables");
+  const out = document.getElementById("out");
+  const examplesEl = document.getElementById("examples");
+  const moneyRe = /\b(initiateTransfer|initiateMultiTransfer|cancelTransfer|topUpBillReserve|undoCashTransaction)\b/;
+
+  function current() { return data.examples[state.sel]; }
+  function isMutation(text) { return /^\s*mutation\b/.test(text); }
+
+  function command(query, variables) {
+    let vars;
+    try { vars = variables.trim() ? JSON.parse(variables) : undefined; } catch { vars = undefined; }
+    const body = JSON.stringify(vars ? { query: query.replace(/\s+/g, " "), variables: vars } : { query: query.replace(/\s+/g, " ") });
+    return `curl -sS -D headers.txt ${data.endpoint} \\\n  -H "Authorization: Bearer $CREW_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
+  }
+
+  function renderExamples() {
+    examplesEl.innerHTML = "";
+    data.examples.forEach((ex, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "p-rowbtn";
+      b.setAttribute("aria-pressed", i === state.sel ? "true" : "false");
+      b.innerHTML = `<span></span><span style="font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-muted)"></span>`;
+      b.firstChild.textContent = ex.label;
+      b.lastChild.textContent = ex.kind;
+      b.addEventListener("click", () => {
+        state.sel = i;
+        state.armed = false;
+        qEl.value = ex.query;
+        vEl.value = ex.variables || "";
+        render();
+      });
+      examplesEl.appendChild(b);
+    });
+  }
+
+  function render() {
+    const query = qEl.value;
+    const ex = current();
+    const mutation = isMutation(query);
+    const money = mutation && (ex.money || moneyRe.test(query));
+    const blocked = mutation && !state.writes;
+    const needConfirm = money && state.writes && !state.armed;
+    document.getElementById("mode-read").className = state.writes ? "crew-badge crew-badge--danger" : "crew-badge crew-badge--success";
+    document.getElementById("mode-read").innerHTML = `<span class="crew-badge__dot"></span>${state.writes ? "Mutations allowed" : "Read only"}`;
+    document.getElementById("allow-writes").setAttribute("aria-checked", state.writes ? "true" : "false");
+    document.getElementById("allow-send").setAttribute("aria-checked", state.send ? "true" : "false");
+    document.getElementById("token-field").hidden = !state.send;
+    document.getElementById("write-hint").textContent = state.writes
+      ? "Mutations can change your account. Money-moving ones ask once more."
+      : "Read only. Mutations are blocked until you turn this on.";
+    renderExamples();
+    out.innerHTML = "";
+    const title = document.createElement("p");
+    title.className = "p-label";
+    title.style.margin = "0";
+    title.textContent = "Command to run yourself";
+    out.appendChild(title);
+    if (blocked) {
+      out.insertAdjacentHTML("beforeend", `<div class="crew-callout" role="note"><span class="crew-callout__label">Blocked</span><div class="crew-callout__body">This is a mutation. Turn on “Allow mutations” to build the command.</div></div>`);
+      return;
+    }
+    if (needConfirm) {
+      out.insertAdjacentHTML("beforeend", `<div class="crew-callout crew-callout--money" role="alert"><span class="crew-callout__label">Moves money</span><div class="crew-callout__body">This command moves $123.45 from Checking to Groceries when you run it, if those ids are real. There is no undo and no idempotency key. The example ids on this page are placeholders.</div></div>`);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "crew-btn crew-btn--danger";
+      btn.innerHTML = `<span class="crew-btn__fill" aria-hidden="true"></span><span class="crew-btn__label">I understand. Show the command</span>`;
+      btn.addEventListener("click", () => { state.armed = true; render(); });
+      out.appendChild(btn);
+      return;
+    }
+    const pre = document.createElement("pre");
+    pre.className = "crew-code__pre";
+    pre.style.background = "var(--code-bg)";
+    pre.style.color = "var(--code-text)";
+    pre.style.padding = "var(--space-4)";
+    pre.style.borderRadius = "var(--radius-lg)";
+    pre.style.overflow = "auto";
+    pre.textContent = `${money ? "# Moves real money. Check the amount first.\n" : ""}${command(query, vEl.value)}\n\n# crew-cli\n${ex.cli}`;
+    out.appendChild(pre);
+    if (state.send) {
+      const send = document.createElement("button");
+      send.type = "button";
+      send.className = "crew-btn crew-btn--danger";
+      send.innerHTML = `<span class="crew-btn__fill"></span><span class="crew-btn__label">Send to Crew</span>`;
+      send.addEventListener("click", doSend);
+      out.appendChild(send);
+      const note = document.createElement("p");
+      note.className = "p-caption";
+      note.textContent = "If the browser blocks the call, that is the untested CORS policy. Use the curl command.";
+      out.appendChild(note);
+    }
+    const result = document.createElement("pre");
+    result.id = "send-result";
+    result.className = "p-caption";
+    out.appendChild(result);
+  }
+
+  async function doSend() {
+    const token = document.getElementById("token").value.trim();
+    const result = document.getElementById("send-result");
+    if (!token) { result.textContent = "Paste a token first. It stays in this field only."; return; }
+    let variables;
+    try { variables = vEl.value.trim() ? JSON.parse(vEl.value) : undefined; }
+    catch { result.textContent = "Variables are not valid JSON."; return; }
+    result.textContent = "Sending…";
+    try {
+      const res = await fetch(data.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ query: qEl.value, variables }),
+      });
+      const rotated = res.headers.get("authorization");
+      if (rotated) document.getElementById("token").value = rotated.replace(/^Bearer\s+/i, "");
+      result.textContent = `HTTP ${res.status}\n` + (await res.text()).slice(0, 4000);
+    } catch (err) {
+      result.textContent = `The browser did not complete the call (${err && err.name ? err.name : "error"}). CORS for this origin is untested. Run the curl command instead.`;
+    }
+  }
+
+  qEl.value = data.examples[0].query;
+  vEl.value = "";
+  qEl.addEventListener("input", render);
+  vEl.addEventListener("input", render);
+  document.getElementById("allow-writes").addEventListener("click", () => { state.writes = !state.writes; state.armed = false; render(); });
+  document.getElementById("allow-send").addEventListener("click", () => { state.send = !state.send; render(); });
+  render();
+</script>

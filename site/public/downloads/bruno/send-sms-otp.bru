@@ -1,0 +1,16 @@
+meta {
+  name: send_sms_otp
+  type: http
+  seq: 1
+}
+
+post {
+  url: https://api.trycrew.com/willow/auth/send_sms_otp
+  body: json
+}
+
+body:json {
+  {
+    "phone": "5551234567"
+  }
+}

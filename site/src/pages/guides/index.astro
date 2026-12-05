@@ -1,0 +1,22 @@
+---
+import { getCollection } from "astro:content";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import { url } from "../../lib/paths";
+const guides = (await getCollection("guides")).sort((a, b) => a.data.order - b.data.order);
+const md = url("guides.md");
+---
+<DocsLayout title="Guides" description="Task pages for reading balances, moving money, paying a bill, and using the API from an agent." section="guides" current="guides" wide markdownHref={md} kind="Guide">
+  <nav class="p-crumb" aria-label="Breadcrumb"><span>Guides</span></nav>
+  <p class="p-kicker">Guides</p>
+  <h1 class="crew-headline">Do one job</h1>
+  <p style="font-size:var(--text-lg)">Each guide is a task. The reference is every operation on its own URL. Start with a read.</p>
+  <div class="p-grid2">
+    {guides.map((entry) => (
+      <a class="crew-card crew-card--link" href={url(`guides/${entry.id}/`)}>
+        <p class="crew-card__title">{entry.data.title}</p>
+        <p class="crew-card__body">{entry.data.summary}</p>
+        <span class="p-arrow">Open the guide →</span>
+      </a>
+    ))}
+  </div>
+</DocsLayout>

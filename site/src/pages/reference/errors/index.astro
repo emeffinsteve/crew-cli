@@ -1,0 +1,43 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import CodeBlock from "../../../components/CodeBlock.astro";
+import Prov from "../../../components/Prov.astro";
+import { editUrl, url } from "../../../lib/paths";
+import PageFoot from "../../../components/PageFoot.astro";
+const toc = [
+  { id: "shape", label: "The error shape" },
+  { id: "seen", label: "Errors we've seen" },
+  { id: "catalog", label: "What we don't have" },
+];
+const md = url("reference/errors.md");
+---
+<DocsLayout title="Errors we've seen" description="HTTP 401, GraphQL errors on HTTP 200, and a 500 from bad pagination. Not a full catalog." section="reference" current="errors" toc={toc} markdownHref={md} kind="Error" evidence="Tested">
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("reference/")}>Reference</a><span>›</span><span>Errors</span></nav>
+  <p class="p-kicker">Reference</p>
+  <h1 class="crew-headline">Errors we've seen, not a full catalog</h1>
+  <div class="p-meta"><Prov kind="tested" date="Dec 5, 2026" /><Prov kind="unknown" /></div>
+  <p style="font-size:var(--text-lg);max-width:760px">Crew's docs don't list error codes. This is the set this CLI handles, plus two shapes recorded in the December 5, 2026 gap review. If a code is not in the table, we don't know it.</p>
+  <details class="p-toc-m"><summary>On this page</summary>{toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}</details>
+  <h2 id="shape">The error shape</h2>
+  <p>GraphQL rejections often arrive as HTTP 200 with an <code>errors</code> array of objects that have <code>message</code>. This CLI also accepts a body whose <code>errors</code> value is an object, and turns it into one message. We have not seen a stable machine code or a request id.</p>
+  <CodeBlock title="Shape, not a captured payload" code={`{\n  "errors": [\n    { "message": "Did you mean …" }\n  ]\n}`} />
+  <p class="p-caption">The words "Did you mean" show up when a field name is wrong. The rest of a real message names the field. This block is the shape, not a log line.</p>
+  <h2 id="seen">Errors we've seen</h2>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>What you saw</th><th>What it means</th><th>What to do</th><th>Retry?</th><th>Seen in</th></tr></thead>
+      <tbody>
+        <tr><td class="crew-table__mono">HTTP 401</td><td class="p-full">The token was rejected.</td><td class="p-full">Sign in again. On a transfer, read transactions first.</td><td>Maybe</td><td><Prov kind="tested" /></td></tr>
+        <tr><td class="crew-table__mono">errors[] on HTTP 200</td><td class="p-full">The document or the input was rejected. This CLI treats that as a failed write, not as "maybe it landed."</td><td class="p-full">Fix the field the message names.</td><td>Yes, after the fix</td><td><Prov kind="tested" /></td></tr>
+        <tr><td class="crew-table__mono">HTTP 500, bad page</td><td class="p-full">This CLI's client says malformed pagination can 500. A gap review also records <code>last</code> without <code>first</code>.</td><td class="p-full">Page with <code>first</code> and <code>after</code>.</td><td>Yes, after the fix</td><td><Prov kind="tested" /></td></tr>
+        <tr><td class="crew-table__mono">Introspection forbidden</td><td class="p-full">Crew does not answer introspection.</td><td class="p-full">Use the reconstructed schema download. It is incomplete.</td><td>No</td><td><Prov kind="tested" /></td></tr>
+        <tr><td class="crew-table__mono">HTTP 429</td><td class="p-full">We have not received one. If you do, you found a limit nobody has published.</td><td class="p-full">Stop, wait, and tell us. Do not paste a token.</td><td>Maybe</td><td><Prov kind="unknown" /></td></tr>
+        <tr><td class="crew-table__mono">Timeout or other 5xx</td><td class="p-full">On a write, the change may have happened.</td><td class="p-full">Read transactions or balances before you resend.</td><td>No on writes</td><td><Prov kind="unknown" /></td></tr>
+        <tr><td class="crew-table__mono">Not enough money</td><td class="p-full">We have not captured the body Crew returns when the source is short.</td><td class="p-full">This CLI warns on <code>pockets set</code> when the source looks short, and stops. That warning is the CLI's, from the balances it just read.</td><td>No, until you have read balances</td><td><Prov kind="unknown" /></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2 id="catalog">What we don't have</h2>
+  <p>A downloadable dictionary of every error code, which ones are safe to retry, and a request id to quote to Crew. That catalog is not in the docs snapshot and not in this repository.</p>
+  <PageFoot source="crew-cli client and the December 5, 2026 gap review" editHref={editUrl("site/src/pages/reference/errors/index.astro")} markdownHref={md} />
+</DocsLayout>

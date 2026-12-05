@@ -1,5 +1,7 @@
 # Command reference
 
+The docs portal is [https://emeffinsteve.github.io/crew-cli/](https://emeffinsteve.github.io/crew-cli/). This file is the command list.
+
 `crew <resource> <verb> [flags]`. Discover one level at a time: `crew --help`, then `crew pockets --help`, then `crew pockets set --help`. Every `--help` has examples.
 
 Global flags:

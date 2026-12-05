@@ -1,0 +1,38 @@
+---
+title: Poll for changes
+summary: Crew has not published a rate limit. Poll no faster than once a minute. That is a recommendation, not a limit we measured.
+kicker: Guide · 3 min read
+evidence: unknown
+last_verified: "2026-12-05"
+order: 60
+toc:
+  - { id: default, label: A safe default }
+  - { id: what, label: What to re-read }
+  - { id: unknown, label: What we don't know }
+---
+
+import Callout from "../../components/Callout.astro";
+
+You want to notice a new transaction or a balance change without sitting on the endpoint. Crew has not published a rate limit, a polling header, or a webhook for an individual account.
+
+## A safe default
+
+Keep to one read every few seconds at the very fastest, and prefer once a minute if you are looping. Back off if you see HTTP 429 or HTTP 5xx. We have not received a 429. *Unknown, last checked Dec 5, 2026.*
+
+A community client, go-crew, uses a 60 second poll. That is a habit from outside this repository, not a number Crew published.
+
+## What to re-read
+
+- Balances: `crew pockets list --json`
+- New activity: `crew transactions list --limit 20 --json`
+- Bills: `crew bills list --json`
+
+The web app has a `TransactionUpdatesPoller` query. It is in the operation index, labelled captured, and this CLI does not call it. Subscription transport for chat is unknown. Do not invent a websocket.
+
+## What we don't know
+
+How fast is too fast. Whether Crew returns `Retry-After`. Whether a burst of reads locks the account. If you hit a limit, report it. Do not put a token in the issue.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/limits/">The limits page, which is mostly Unknown →</a>
+</Callout>

@@ -1,0 +1,40 @@
+---
+title: Handle errors
+summary: HTTP 401 means the token is dead. A GraphQL errors array on HTTP 200 means the document was rejected. There is no published error catalog.
+kicker: Guide · 4 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 80
+toc:
+  - { id: shape, label: The shape }
+  - { id: do, label: What to do }
+  - { id: writes, label: Writes are different }
+---
+
+import Callout from "../../components/Callout.astro";
+
+You'll get a failure in one of two places: the HTTP status, or an `errors` array next to `data`. Crew's docs don't list error codes. This page is the set this CLI and a Dec 5, 2026 gap review have actually seen.
+
+## The shape
+
+This CLI reads `errors[].message`. It has also seen a non-list body shaped like `{"errors": {"detail": "..."}}` and turns that into one message. We have not seen a stable error code or a request id.
+
+A wrong field name often comes back with a suggestion ("Did you mean"). That is also how a renamed filter shows up. We are not publishing a fake payload as if we had captured one word for word.
+
+## What to do
+
+| What you saw | What it means | What to do | Retry? |
+| --- | --- | --- | --- |
+| HTTP 401 | The token was rejected. | `crew login` | Maybe, after you sign in. Not on a transfer until you have read transactions. |
+| HTTP 500 with a bad page | Pagination arguments Crew didn't accept. | Use `first` and `after`. | Yes, after you fix the arguments. |
+| `errors[]` and HTTP 200 | The document or the input is wrong. | Fix the field the message names. | Yes for a read. For a write, only if the message says the call was rejected. |
+| Timeout or other 5xx | Unknown. On a write, the change may have happened. | Read before you resend. | No on writes. |
+| Introspection forbidden | Crew has introspection off. | Use the schema file on the downloads page. It is a reconstruction. | No |
+
+## Writes are different
+
+Exit code 1 from this CLI is a network or GraphQL error. Do not blind-retry a transfer. The attempt is already logged. Exit code 4 is a safeguard. Do not pass `--force` on your own.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/errors/">The error list, including what is still unknown →</a>
+</Callout>

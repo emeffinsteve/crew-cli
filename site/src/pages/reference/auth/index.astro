@@ -1,0 +1,41 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import CodeSample from "../../../components/CodeSample.astro";
+import PageFoot from "../../../components/PageFoot.astro";
+import Prov from "../../../components/Prov.astro";
+import { editUrl, url } from "../../../lib/paths";
+const md = url("reference/auth.md");
+const toc = [
+  { id: "sms", label: "send_sms_otp" },
+  { id: "sms-auth", label: "auth_sms_otp" },
+  { id: "email", label: "send_email_otp" },
+  { id: "email-auth", label: "auth_email_otp" },
+];
+---
+<DocsLayout title="Authentication" description="Four REST calls under /willow/auth. SMS, then email. The token comes back in the authorization header." section="reference" current="auth" toc={toc} markdownHref={md} kind="Operation" evidence="Tested">
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("reference/")}>Reference</a><span>›</span><span>Authentication</span></nav>
+  <p class="p-kicker">REST · not GraphQL</p>
+  <h1 class="crew-headline">Sign in with two codes</h1>
+  <div class="p-meta"><Prov kind="tested" date="Dec 5, 2026" /></div>
+  <p style="font-size:var(--text-lg)">All four calls are <code>POST https://api.trycrew.com/willow/auth/…</code>. GraphQL starts only after the last token. Phone numbers are 10 digits, US or Canada. Skip email when the SMS response says <code>isSingleFactor</code> is true.</p>
+  <details class="p-toc-m"><summary>On this page</summary>{toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}</details>
+
+  <h2 id="sms">send_sms_otp</h2>
+  <p>Body <code>phone</code> set to 10 digits, for example 5551234567. Response JSON includes <code>phone_id</code>. No token yet.</p>
+  <CodeSample rest={{ path: "/send_sms_otp", body: '{"phone":"5551234567"}' }} cli="crew auth sms-send --phone +15551234567" />
+
+  <h2 id="sms-auth">auth_sms_otp</h2>
+  <p>Body <code>otp</code> and <code>phone_id</code>. The token is the <code>authorization</code> response header. The JSON body includes <code>email</code> (often masked) and <code>isSingleFactor</code>.</p>
+  <CodeSample rest={{ path: "/auth_sms_otp", body: '{"otp":"123456","phone_id":"example-phone-id"}' }} cli="crew auth sms-verify --code 123456" />
+
+  <h2 id="email">send_email_otp</h2>
+  <p>Send the token you just saved. Body field <code>email</code>, for example you@example.com. Response JSON includes <code>email_id</code>, and the header may already be a new token.</p>
+  <CodeSample rest={{ path: "/send_email_otp", body: '{"email":"you@example.com"}', auth: true }} cli="crew auth email-send --email you@example.com" />
+
+  <h2 id="email-auth">auth_email_otp</h2>
+  <p>Body <code>otp</code> and <code>email_id</code>, with the current token. The header on this response is the session token. <code>crew auth logout</code> deletes the local copy and does not revoke it on Crew's side.</p>
+  <CodeSample rest={{ path: "/auth_email_otp", body: '{"otp":"654321","email_id":"example-email-id"}', auth: true }} cli="crew auth email-verify --code 654321" />
+
+  <p>OpenAPI for these four calls is on the <a href={url("tools/downloads/openapi-auth.yaml")}>downloads page</a>. How rotation works is the <a href={url("concepts/authentication-and-tokens/")}>authentication concept</a>.</p>
+  <PageFoot source="src/crewcli/cli.py auth steps" editHref={editUrl("site/src/pages/reference/auth/index.astro")} markdownHref={md} />
+</DocsLayout>

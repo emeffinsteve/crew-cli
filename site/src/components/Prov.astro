@@ -1,0 +1,16 @@
+---
+import type { Evidence } from "../lib/catalog";
+interface Props {
+  kind: Evidence;
+  date?: string;
+}
+const { kind, date } = Astro.props;
+const labels: Record<Evidence, string> = {
+  official: "Official",
+  tested: date ? `Tested ${date}` : "Tested",
+  captured: "Captured",
+  inferred: "Inferred",
+  unknown: "Unknown",
+};
+---
+<span class={`crew-prov crew-prov--${kind}`}><span class="crew-prov__mark" aria-hidden="true"></span>{labels[kind]}</span>

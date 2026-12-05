@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://emeffinsteve.github.io/crew-cli/sitemap-index.xml
+
+# llms.txt: https://emeffinsteve.github.io/crew-cli/llms.txt

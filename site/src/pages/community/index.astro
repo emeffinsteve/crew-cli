@@ -1,0 +1,18 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { editUrl, url } from "../../lib/paths";
+const md = url("community.md");
+---
+<DocsLayout title="Community" description="This docs site is unofficial. The license is source-available. Report drift without pasting a token." section="project" current="community" markdownHref={md} kind="Page" wide>
+  <h1 class="crew-headline">Community</h1>
+  <p style="font-size:var(--text-lg)">This site is maintained next to crew-cli by Steve Taylor. It is not Crew's documentation and not Bangor Savings Bank's.</p>
+  <ul>
+    <li>License: source-available, personal non-commercial use. Read LICENSE in the repo. It is not OSI open source.</li>
+    <li>Report a wrong page with the bug template. Redact ids if you want. Never paste a token or an OTP.</li>
+    <li>A new description belongs in <code>site/src/content/operations.yaml</code> or a guide under <code>site/src/content/</code>. Do not hand-edit generated operation HTML.</li>
+    <li>Do not commit session files, real balances, or Crew's compiled web app.</li>
+  </ul>
+  <p><a href="https://github.com/emeffinsteve/crew-cli/blob/main/CONTRIBUTING.md">Contributing →</a></p>
+  <PageFoot source="CONTRIBUTING.md and LICENSE" editHref={editUrl("CONTRIBUTING.md")} markdownHref={md} />
+</DocsLayout>

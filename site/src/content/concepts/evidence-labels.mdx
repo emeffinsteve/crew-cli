@@ -1,0 +1,36 @@
+---
+title: How to read the labels
+summary: Every claim is Official, Tested, Captured, Inferred, or Unknown. The label is the product. A missing label is a bug.
+kicker: Concept · 3 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 60
+toc:
+  - { id: five, label: The five labels }
+  - { id: money, label: Moves money }
+  - { id: practice, label: In practice }
+---
+
+Crew's docs lag the web app. This site says which kind of evidence a sentence has, instead of smoothing that over.
+
+## The five labels
+
+| Label | It means | Where it comes from |
+| --- | --- | --- |
+| Official | The root field is in the docs.trycrew.com snapshot fetched December 4, 2026. | That snapshot, as recorded in this repository. |
+| Tested | This CLI ran the call, or a live save was confirmed while the CLI was built. | `docs/api-operations.md`. No account data from those runs is stored. |
+| Captured | The operation name, variables, and root field were copied from the web app's documents. We did not run it. | The operation index. |
+| Inferred | The meaning is a reading of the name, the screen, or another client. | Needs a check. |
+| Unknown | Only Crew can say. | We give a safe default instead of a guess. |
+
+"Used" in the operation index is Tested for this site: the call succeeded at least once. It is not a promise about every field in the selection. "Implemented, not confirmed live" stays Captured or Official for the field, and the page says the live run was not recorded.
+
+Two writes are in a stricter bucket: `updateAllocation` and `assignTransactionToBillPaymentByDate` were confirmed live. `initiateTransfer`, `deleteBill`, and `createUnscheduledBillPayment` were used. Reads this CLI makes were used.
+
+## Moves money
+
+A red "Moves money" chip is not an evidence label. It means the call can change a balance. On `initiateTransfer` that is tested. On `topUpBillReserve`, `cancelTransfer`, `initiateMultiTransfer`, and `undoCashTransaction` the chip is from the name. Those four were not run by this CLI.
+
+## In practice
+
+If a page says Unknown, do not fill the gap with a number you saw somewhere else. Report drift when a tested call starts failing. The link is on every page.

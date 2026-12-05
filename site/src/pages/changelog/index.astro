@@ -1,0 +1,53 @@
+---
+import { getCollection } from "astro:content";
+import { render } from "astro:content";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import Prov from "../../components/Prov.astro";
+import { editUrl, url } from "../../lib/paths";
+const entries = (await getCollection("changelog")).sort((a, b) => b.data.date.localeCompare(a.data.date) || a.data.order - b.data.order);
+const drift = await Promise.all(entries.filter((entry) => entry.data.feed === "drift").map(async (entry) => ({ entry, Content: (await render(entry)).Content })));
+const docs = await Promise.all(entries.filter((entry) => entry.data.feed === "docs").map(async (entry) => ({ entry, Content: (await render(entry)).Content })));
+const md = url("changelog.md");
+const toc = [{ id: "drift", label: "Drift log" }, { id: "docs", label: "Docs changelog" }];
+---
+<DocsLayout title="Changelog and drift log" description="What this site changed, and what we know Crew changed. Dates are Eastern Time." section="changelog" current="changelog" toc={toc} markdownHref={md} kind="Changelog">
+  <nav class="p-crumb" aria-label="Breadcrumb"><span>Project</span><span>›</span><span>Changelog and drift log</span></nav>
+  <p class="p-kicker">Changelog</p>
+  <h1 class="crew-headline">What Crew changed, and what we changed</h1>
+  <p style="font-size:var(--text-lg)">Two feeds. The drift log is what we can say about Crew's API. The docs changelog is edits to this site. Crew has no versions. Ours are dated snapshots. Dates are Eastern Time.</p>
+  <p><a href={url("changelog/feed.xml")}>Atom feed</a></p>
+  <details class="p-toc-m"><summary>On this page</summary>{toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}</details>
+  <h2 id="drift">Drift log</h2>
+  <div>
+    {drift.map(({ entry, Content }) => (
+        <article class="p-entry">
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-start">
+            <span class="p-muted">{entry.data.date_label}</span>
+            <span class={`crew-badge crew-badge--${entry.data.chip_variant}`}>{entry.data.chip}</span>
+            {entry.data.evidence && <Prov kind={entry.data.evidence} />}
+          </div>
+          <div class="p-entry__body">
+            <h3>{entry.data.title}</h3>
+            <Content />
+          </div>
+        </article>
+      ))}
+  </div>
+  <h2 id="docs">Docs changelog</h2>
+  <div>
+    {docs.map(({ entry, Content }) => (
+        <article class="p-entry">
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-start">
+            <span class="p-muted">{entry.data.date_label}</span>
+            <span class={`crew-badge crew-badge--${entry.data.chip_variant}`}>{entry.data.chip}</span>
+          </div>
+          <div class="p-entry__body">
+            <h3>{entry.data.title}</h3>
+            <Content />
+          </div>
+        </article>
+      ))}
+  </div>
+  <PageFoot source="This repository. Not a live diff of Crew's docs." editHref={editUrl("site/src/content/changelog")} markdownHref={md} />
+</DocsLayout>

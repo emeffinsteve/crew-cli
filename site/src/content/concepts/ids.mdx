@@ -1,0 +1,32 @@
+---
+title: Ids are opaque
+summary: Crew uses Relay global ids. Copy them whole. This site never prints a real one.
+kicker: Concept · 3 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 20
+toc:
+  - { id: shape, label: What an id is }
+  - { id: node, label: "node(id:)" }
+  - { id: practice, label: In practice }
+---
+
+An id in a response is an opaque string. This CLI treats a long base64-looking token as an id, and you can force that with an `id:` prefix. Examples on this site say `example-groceries` on purpose. Yours will not look like that.
+
+## What an id is
+
+The value decodes to a type name and an identifier. You do not need to decode it to call the API. Do not build one by hand. Take it from a read.
+
+A name match is exact, then a unique substring. Two pockets that share a word is an error, exit 2, and the CLI lists the candidates.
+
+## node(id:)
+
+The published root queries in the December 4, 2026 docs snapshot are `currentUser` and `cashDepositLocations`. The web app still loads one bill, allocation, account, or transaction with `node(id:)`. This CLI does the same. `node` was not in that published query list. Label that captured, and label the reads this CLI makes tested.
+
+`cashDepositLocations` is in the published list. This CLI does not call it, and this repository does not describe its fields.
+
+## In practice
+
+- Store the id next to the name if you are scripting.
+- Pass the same string back as `accountFromId`, `billId`, or `allocationId`.
+- A pocket id and an account id can both be a transfer endpoint. `initiateTransfer` accepts either in `accountFromId` and `accountToId`.

@@ -1,0 +1,20 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { collectTypes } from "../../../lib/catalog";
+import { url } from "../../../lib/paths";
+const types = collectTypes();
+const md = url("reference/types.md");
+---
+<DocsLayout title="Types" description="Scalars, enums, and input types this repository actually describes. Not Crew's full 535-type catalog." section="reference" current="types" markdownHref={md} kind="Type" wide>
+  <h1 class="crew-headline">Types we can describe</h1>
+  <p style="font-size:var(--text-lg)">Crew's snapshot has about 535 types. This page lists the scalars, enums, and inputs named by the operation index or by the fields this CLI sends. A type with no fields is a name only.</p>
+  <div>
+    {types.map((type) => (
+      <a class="p-result" href={url(`reference/types/${type.name}/`)}>
+        <span class="p-meta"><span class="crew-badge">{type.kind}</span></span>
+        <span class="p-result__t" style="font-family:var(--font-mono)">{type.name}</span>
+        <span style="color:var(--color-text-secondary)">{type.description}</span>
+      </a>
+    ))}
+  </div>
+</DocsLayout>

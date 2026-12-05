@@ -1,0 +1,48 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import Prov from "../../../components/Prov.astro";
+import PageFoot from "../../../components/PageFoot.astro";
+import { collectTypes } from "../../../lib/catalog";
+import { editUrl, url } from "../../../lib/paths";
+export function getStaticPaths() {
+  return collectTypes().map((type) => ({ params: { slug: type.name } }));
+}
+const type = collectTypes().find((item) => item.name === Astro.params.slug);
+if (!type) throw new Error("missing type");
+const md = url(`reference/types/${type.name}.md`);
+---
+<DocsLayout title={type.name} description={type.description} section="reference" current="types" markdownHref={md} kind="Type" evidence={type.evidence} wide>
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("reference/types/")}>Types</a><span>›</span><span>{type.name}</span></nav>
+  <h1 class="p-h1mono">{type.name}</h1>
+  <div class="p-meta"><span class="crew-badge crew-badge--strong">{type.kind}</span><Prov kind={type.evidence} /></div>
+  <p style="font-size:var(--text-lg)">{type.description}</p>
+  {type.values.length > 0 && (
+    <div class="crew-table-wrap">
+      <table class="crew-table p-args">
+        <thead><tr><th>Value</th><th>Meaning</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {type.values.map((value) => (
+            <tr><td class="crew-table__mono">{value.name}</td><td class="p-full">{value.description}</td><td><Prov kind={value.evidence} /></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+  {type.fields.length > 0 && (
+    <div class="crew-table-wrap">
+      <table class="crew-table p-args">
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {type.fields.map((field) => (
+            <tr><td class="crew-table__mono">{field.name}</td><td class="crew-table__mono">{field.type}</td><td class="p-full">{field.description}</td><td><Prov kind={field.evidence} /></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+  <h2>Used by</h2>
+  <ul>
+    {type.usedBy.map((op) => <li><a href={url(op.href)}><code>{op.name}</code></a></li>)}
+  </ul>
+  <PageFoot source="Operation index and operations.yaml" editHref={editUrl("site/src/content/operations.yaml")} markdownHref={md} />
+</DocsLayout>

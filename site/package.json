@@ -1,0 +1,17 @@
+{
+  "name": "crew-cli-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && pagefind --site dist && node scripts/check.mjs",
+    "preview": "astro preview --host 0.0.0.0 --port 4321"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^4.3.7",
+    "@astrojs/sitemap": "^3.6.0",
+    "astro": "^5.15.5",
+    "pagefind": "^1.4.0",
+    "yaml": "^2.8.1"
+  }
+}

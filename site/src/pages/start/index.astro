@@ -1,0 +1,84 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import Prov from "../../components/Prov.astro";
+import { editUrl, url } from "../../lib/paths";
+
+const toc = [
+  { id: "before", label: "Before you start" },
+  { id: "sms", label: "1. Ask for a text code" },
+  { id: "sms-auth", label: "2. Trade it for a token" },
+  { id: "email", label: "3. Repeat with email" },
+  { id: "first", label: "4. Make your first call" },
+  { id: "useful", label: "5. Read your balances" },
+  { id: "notice", label: "What to notice" },
+  { id: "fails", label: "If it fails" },
+];
+const md = url("start.md");
+---
+<DocsLayout title="Quickstart" description="Sign in with a text code and an email code, then read currentUser and your pocket balances." section="start" current="quickstart" toc={toc} markdownHref={md} kind="Guide" evidence="Tested">
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("")}>Start</a><span>›</span><span>Quickstart</span></nav>
+  <p class="p-kicker">Quickstart · 5 min</p>
+  <h1 class="crew-headline">Sign in, make one call, then a useful one</h1>
+  <div class="p-meta">
+    <Prov kind="tested" date="Dec 5, 2026" />
+    <span class="crew-badge crew-badge--success"><span class="crew-badge__dot"></span>Read only</span>
+  </div>
+  <p style="font-size:var(--text-lg)">Sign-in takes four requests: a text code, then an email code. You'll get a token after the text, and another after the email. The last one is the one you keep.</p>
+  <p>Nothing on this page moves money. The calls after sign-in are reads.</p>
+  <details class="p-toc-m"><summary>On this page</summary>{toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}</details>
+
+  <h2 id="before">Before you start</h2>
+  <ul>
+    <li>You need your own Crew account, the phone that receives its texts, and the email on the account.</li>
+    <li>Samples read <code>$CREW_TOKEN</code> from the environment. They never inline a token.</li>
+    <li>There is no sandbox. Every call talks to the live API, which is why this page only reads.</li>
+  </ul>
+
+  <ol class="p-steps">
+    <li>
+      <h3 id="sms">Ask for a text code</h3>
+      <p>Send 10 digits. <code>5551234567</code> below is a placeholder. Yours is a real US or Canada number, passed as <code>+15551234567</code> to the CLI. The response body is a <code>phone_id</code>.</p>
+      <CodeSample rest={{ path: "/send_sms_otp", body: '{"phone":"5551234567"}' }} cli={`crew login --phone +15551234567`} />
+    </li>
+    <li>
+      <h3 id="sms-auth">Trade the code for a token</h3>
+      <p>The token comes back in the <code>authorization</code> response header, not the body. The body has <code>email</code> (often masked) and <code>isSingleFactor</code>. If that flag is true, skip the email steps.</p>
+      <CodeSample rest={{ path: "/auth_sms_otp", body: '{"otp":"123456","phone_id":"example-phone-id"}' }} cli={`crew auth sms-verify --code 123456`} />
+    </li>
+    <li>
+      <h3 id="email">Repeat with email</h3>
+      <p>Send <code>send_email_otp</code> with the token you hold and <code>you@example.com</code>. Then <code>auth_email_otp</code> with the code from the inbox and the <code>email_id</code>. Save the token from that last response.</p>
+      <CodeSample rest={{ path: "/auth_email_otp", body: '{"otp":"654321","email_id":"example-email-id"}', auth: true }} cli={`crew auth email-verify --code 654321`} />
+    </li>
+    <li>
+      <h3 id="first">Make your first call</h3>
+      <p><code>currentUser</code> returns who you're signed in as. This CLI's check selects <code>id</code>. GraphQL is <code>POST https://api.trycrew.com/willow/graphql</code>.</p>
+      <CodeSample query={`query CurrentUser {\n  currentUser { id }\n}`} cli={`crew auth status --check`} response={`{\n  "data": { "currentUser": { "id": "example-user" } }\n}`} />
+    </li>
+    <li>
+      <h3 id="useful">Read your balances by pocket</h3>
+      <p>A pocket is a subaccount. The balance field these reads use is <code>clearedBalance</code>, in cents.</p>
+      <CodeSample
+        query={`query AllAccounts {\n  currentUser {\n    spendAccount {\n      displayName\n      clearedBalance\n      subaccounts { id displayName clearedBalance }\n    }\n  }\n}`}
+        cli={`crew pockets list --json`}
+        response={`{\n  "data": {\n    "currentUser": {\n      "spendAccount": {\n        "displayName": "Checking",\n        "clearedBalance": 20000,\n        "subaccounts": [\n          { "id": "example-groceries", "displayName": "Groceries", "clearedBalance": 5000 }\n        ]\n      }\n    }\n  }\n}`}
+      />
+    </li>
+  </ol>
+
+  <h2 id="notice">What to notice</h2>
+  <ul>
+    <li>Every response may carry a new token. This CLI saves it before reading the body. <Prov kind="tested" /></li>
+    <li><code>20000</code> cents is $200.00. The CLI prints dollars. <Prov kind="tested" /></li>
+    <li>If the SMS code has not arrived, <code>crew login</code> exits 2 and prints the next command. Run that. It does not send a second text.</li>
+  </ul>
+
+  <h2 id="fails">If it fails</h2>
+  <p>You'll most likely get HTTP 401. The token you sent is dead, usually because a newer response already replaced it. Sign in again.</p>
+  <p>Crew has not published how long a token lasts. <Prov kind="unknown" /></p>
+  <Callout tone="info" title="Next"><a href={url("concepts/authentication-and-tokens/")}>Read how the token rotates, and why a 401 happens →</a></Callout>
+  <PageFoot source="crew login and the auth client in this repository" editHref={editUrl("site/src/pages/start/index.astro")} markdownHref={md} />
+</DocsLayout>

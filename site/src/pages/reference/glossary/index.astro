@@ -1,0 +1,32 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import { editUrl, url } from "../../../lib/paths";
+import PageFoot from "../../../components/PageFoot.astro";
+const md = url("reference/glossary.md");
+const terms = [
+  ["Pocket", "What the app calls a subaccount. Groceries is the example."],
+  ["Subaccount", "The schema name for a pocket. clearedBalance is cents."],
+  ["Allocation", "One line of a pocket plan. monthlyTargetAmount is the monthly target in cents. It does not move the balance."],
+  ["Bill reserve", "On the spend account. Holds reserved cents and the allocations."],
+  ["Cleared balance", "The balance this CLI prints. Integer cents."],
+  ["Relay id", "Opaque global id. Copy it. Do not decode it to call the API."],
+  ["node(id:)", "How the app loads one bill, allocation, or transaction. Not in the published root-query list."],
+  ["OTP", "The one-time code from SMS or email."],
+  ["Rotation", "A new authorization token on a response."],
+  ["Dry run", "The CLI default. A write prints the plan and sends nothing until --yes."],
+  ["Official / Tested / Captured / Inferred / Unknown", "Evidence labels. See the concept page."],
+];
+---
+<DocsLayout title="Glossary" description="Pocket, subaccount, allocation, cents, Relay ids, and the evidence labels." section="reference" current="glossary" markdownHref={md} kind="Concept" wide>
+  <h1 class="crew-headline">Glossary</h1>
+  <p style="font-size:var(--text-lg)">Short definitions. The concept pages are the longer versions.</p>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+      <tbody>
+        {terms.map(([term, meaning]) => <tr><td style="color:var(--color-text);font-weight:600">{term}</td><td class="p-full">{meaning}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <PageFoot source="This site's concepts" editHref={editUrl("site/src/pages/reference/glossary/index.astro")} markdownHref={md} />
+</DocsLayout>

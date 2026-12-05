@@ -1,0 +1,50 @@
+---
+import { url } from "../lib/paths";
+export interface NavLink {
+  id: string;
+  label: string;
+  href: string;
+  kind?: string;
+}
+export interface NavSection {
+  title: string;
+  items: NavLink[];
+}
+export interface NavGroup {
+  title: string;
+  items?: NavLink[];
+  sections?: NavSection[];
+}
+interface Props {
+  groups: NavGroup[];
+  current: string;
+}
+const { groups, current } = Astro.props;
+const kindLabel = (kind?: string) => (kind === "M" ? "Mutation" : kind === "Q" ? "Query" : kind === "S" ? "Subscription" : "");
+---
+<nav class="crew-sidenav" aria-label="Docs">
+  {groups.map((group) => (
+    <div class="crew-sidenav__group">
+      <p class="crew-sidenav__head">{group.title}</p>
+      {(group.items || []).map((item) => (
+        <a class="crew-sidenav__link" href={url(item.href)} aria-current={item.id === current ? "page" : undefined}>
+          <span>{item.label}</span>
+          {item.kind && <span class="p-kind" aria-label={kindLabel(item.kind)}>{item.kind}</span>}
+        </a>
+      ))}
+      {(group.sections || []).map((section) => (
+        <details open={section.items.some((item) => item.id === current)}>
+          <summary class="crew-sidenav__head">{section.title}</summary>
+          <div class="p-navsub">
+            {section.items.map((item) => (
+              <a class="crew-sidenav__link" href={url(item.href)} aria-current={item.id === current ? "page" : undefined}>
+                <span>{item.label}</span>
+                {item.kind && <span class="p-kind" aria-label={kindLabel(item.kind)}>{item.kind}</span>}
+              </a>
+            ))}
+          </div>
+        </details>
+      ))}
+    </div>
+  ))}
+</nav>

@@ -1,0 +1,200 @@
+---
+import Prov from "./Prov.astro";
+import Callout from "./Callout.astro";
+import CodeBlock from "./CodeBlock.astro";
+import CodeSample from "./CodeSample.astro";
+import PageFoot from "./PageFoot.astro";
+import {
+  argumentRows,
+  defaultExample,
+  returnRows,
+  signatureOf,
+  splitName,
+  type Operation,
+} from "../lib/catalog";
+import { editUrl, stale, url, VERIFIED } from "../lib/paths";
+interface Props {
+  op: Operation;
+}
+const { op } = Astro.props;
+const args = argumentRows(op);
+const returns = returnRows(op);
+const example = defaultExample(op);
+const crumb = op.kind === "mutation" ? "Mutations" : "Queries";
+const toc = [
+  { id: "before", label: "Before you call" },
+  { id: "signature", label: "Signature" },
+  { id: "arguments", label: "Arguments" },
+  { id: "returns", label: "Returns" },
+  { id: "errors", label: "Errors" },
+  { id: "related", label: "Related" },
+];
+const edit = editUrl("site/src/content/operations.yaml");
+const md = url(`reference/operations/${op.name}.md`);
+const checked = stale("2026-12-05");
+---
+<nav class="p-crumb" aria-label="Breadcrumb">
+  <a href={url("reference/")}>Reference</a><span>›</span>
+  <span>{crumb}</span><span>›</span>
+  <span>{op.domain}</span>
+</nav>
+<h1 class:list={["p-h1mono", op.moneyFromName && ""]}>{op.title}</h1>
+<p class="p-muted">Operation name <code>{op.name}</code>. Also matches “{splitName(op.title)}”.</p>
+<div class="p-meta">
+  <span class="crew-badge crew-badge--strong">{op.kind === "mutation" ? "Mutation" : "Query"}</span>
+  {op.evidenceChips.map((chip) => <Prov kind={chip} date={chip === "tested" ? VERIFIED : undefined} />)}
+  {op.money && <span class="crew-badge crew-badge--danger"><span class="crew-badge__dot"></span>Moves money</span>}
+  {!op.money && op.kind === "query" && <span class="crew-badge crew-badge--success"><span class="crew-badge__dot"></span>Read only</span>}
+  {!op.published && <span class="crew-badge crew-badge--outline">Not in Crew's docs</span>}
+  {checked && <span class="crew-badge crew-badge--outline">Not re-checked recently</span>}
+</div>
+<p style="font-size:var(--text-lg);max-width:760px">{op.summary}</p>
+<nav class="p-tocrow p-hide-m" aria-label="On this page">
+  {toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
+</nav>
+<details class="p-toc-m">
+  <summary>On this page</summary>
+  {toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
+  <a href="#example">Example</a>
+</details>
+<div class="p-two">
+  <div class="p-col">
+    <h2 class="p-label" id="before" style="margin-top:0">Before you call</h2>
+    {op.money && (
+      <Callout tone="money">
+        This call can move real money, and there is no sandbox.
+        {op.moneyFromName
+          ? " The money-moving label is from the operation name. This CLI has not run it."
+          : " Check the amount, the source, and the destination before you send it."}
+        {" "}There is no idempotency key in the input this repository sends.
+      </Callout>
+    )}
+    <div class="crew-table-wrap">
+      <table class="crew-table p-args">
+        <tbody>
+          {(op.desc.before || [
+            { label: "Auth", text: "A bearer token from crew login.", evidence: "tested" as const },
+            {
+              label: "Side effects",
+              text: op.kind === "query" ? "None on your money. The token may still rotate." : op.tested ? "This CLI has run the call. Read the summary for what changes." : "Not confirmed live. Treat a write as real until you have read the result.",
+              evidence: op.kind === "query" ? "tested" as const : op.tested ? "tested" as const : "unknown" as const,
+            },
+            {
+              label: "Safe to retry",
+              text: op.money ? "No, not until you have read recent transactions." : op.kind === "query" ? "Yes." : "Only after you know the first call did not land.",
+              evidence: "tested" as const,
+            },
+          ]).map((row) => (
+            <tr>
+              <td style="color:var(--color-text);font-weight:600;width:9rem">{row.label}</td>
+              <td class="p-full">{row.text}</td>
+              <td>{row.evidence && <Prov kind={row.evidence} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {op.implemented && !op.tested && <p>This CLI can send the call. The build notes do not record a live confirmation. Dry-run it, and treat a failure as schema drift.</p>}
+
+    <h2 class="p-label" id="signature">Signature</h2>
+    <CodeBlock title="GraphQL" code={op.desc.signature || signatureOf(op)} />
+    <p class="p-caption">Reconstructed from the operation index and, where we have it, the document in src/crewcli/queries.py. Payload type names Crew did not publish are left out.</p>
+
+    <h2 class="p-label" id="arguments">Arguments</h2>
+    <div class="crew-table-wrap">
+      <table class="crew-table p-args">
+        <thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {args.map((row) => (
+            <tr>
+              <td class="crew-table__mono">{row.name}</td>
+              <td class="crew-table__mono" style="font-weight:400">{row.type}</td>
+              <td>{row.required}</td>
+              <td class="p-full">{row.description}</td>
+              <td><Prov kind={row.evidence} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="p-label" id="returns">Returns</h2>
+    <p>Root field{op.roots.length === 1 ? "" : "s"}: {op.roots.map((root) => <code>{root}</code>)}.</p>
+    <div class="crew-table-wrap">
+      <table class="crew-table p-args">
+        <thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {returns.map((row) => (
+            <tr>
+              <td class="crew-table__mono">{row.name}</td>
+              <td class="crew-table__mono" style="font-weight:400">{row.type}</td>
+              <td class="p-full">{row.description}</td>
+              <td><Prov kind={row.evidence} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    {op.desc.note && <p>{op.desc.note}</p>}
+
+    <h2 class="p-label" id="errors">Errors you may see</h2>
+    <ul>
+      {(op.desc.errors || [
+        { saw: "HTTP 401", text: "The token is dead. Sign in again. On a write, read the latest transactions before you retry." },
+        { saw: "errors[] on HTTP 200", text: "The document or the input was rejected. Nothing in this CLI treats that as success." },
+      ]).map((err) => (
+        <li><code>{err.saw}</code>. {err.text}</li>
+      ))}
+    </ul>
+    <p><a href={url("reference/errors/")}>Errors we have actually seen →</a></p>
+
+    <h2 class="p-label" id="related">Related</h2>
+    <div class="p-grid2">
+      {(op.desc.related || []).map((link) => (
+        <a class="crew-card crew-card--link" href={url(link.href)}>
+          <p class="crew-card__title">{link.title}</p>
+          <p class="crew-card__body">{link.body}</p>
+          <span class="p-arrow">See the call →</span>
+        </a>
+      ))}
+      {op.desc.guide && !(op.desc.related || []).some((link) => link.href === op.desc.guide) && (
+        <a class="crew-card crew-card--link" href={url(op.desc.guide)}>
+          <p class="crew-card__title">Guide</p>
+          <p class="crew-card__body">The task that uses this call.</p>
+          <span class="p-arrow">Open the guide →</span>
+        </a>
+      )}
+    </div>
+    {op.cliCommand && <p>CLI: <code>{op.cliCommand}</code></p>}
+  </div>
+  <div class="p-col p-sticky" id="example">
+    <CodeSample
+      query={example.query}
+      variables={example.variables}
+      response={example.response}
+      cli={example.cli || op.cliCommand || undefined}
+      warn={example.warn || op.money}
+      rest={example.rest}
+    />
+  </div>
+</div>
+<PageFoot
+  source={op.tested ? "This repository's live notes and the operation index" : op.published ? "Crew's docs snapshot (Dec 4, 2026) and the operation index" : "Web app operation index, December 2026"}
+  editHref={edit}
+  markdownHref={md}
+/>
+<script type="application/ld+json" set:html={JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "name": op.title,
+  "description": op.summary,
+  "dateModified": "2026-12-05",
+  "isPartOf": "https://emeffinsteve.github.io/crew-cli/",
+  "additionalProperty": [
+    { "@type": "PropertyValue", "name": "evidence", "value": op.evidenceChips.join(",") },
+    { "@type": "PropertyValue", "name": "money_moving", "value": String(op.money) },
+    { "@type": "PropertyValue", "name": "deprecated", "value": "false" },
+    { "@type": "PropertyValue", "name": "last_verified", "value": "2026-12-05" },
+  ],
+})}></script>

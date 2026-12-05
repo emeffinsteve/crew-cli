@@ -1,0 +1,39 @@
+---
+title: Paginate results
+summary: Transaction pages use first and after. The next cursor is pageInfo.endCursor. Stop when hasNextPage is false.
+kicker: Guide · 3 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 70
+toc:
+  - { id: shape, label: The shape this CLI uses }
+  - { id: avoid, label: What to avoid }
+  - { id: pockets, label: Pockets are not paged this way }
+---
+
+import Callout from "../../components/Callout.astro";
+
+`ActivityList` asks an account node for `cashTransactions(first: $pageSize, after: $cursor)`. The document defaults `pageSize` to 50.
+
+## The shape this CLI uses
+
+1. First request: omit `cursor`.
+2. Read `pageInfo.hasNextPage` and `pageInfo.endCursor`.
+3. If there is a next page, send `cursor` set to that end cursor.
+4. Stop when `hasNextPage` is false.
+
+Some other connections in these documents expose `total` rather than a cursor. `AccountsTile` selects `transfersTo(first: 1) { total }` only to read a count. This repository does not document a field named `totalCount`.
+
+## What to avoid
+
+This CLI's client says a server 500 can come from malformed pagination arguments. Page forward with `first` and `after`. A gap review on Dec 5, 2026 also records HTTP 500 when `last` was sent without `first`. We do not have a captured response body for that case.
+
+The largest page Crew accepts is not published. This CLI has used 50.
+
+## Pockets are not paged this way
+
+`AllAccounts` selects `subaccounts` as a list on the account, not as `edges` and `pageInfo`. Don't add `first` there unless you have checked the field still accepts it.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/operations/ActivityList/">ActivityList reference →</a>
+</Callout>

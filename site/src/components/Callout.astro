@@ -1,0 +1,20 @@
+---
+interface Props {
+  tone?: "note" | "info" | "success" | "warning" | "danger" | "money";
+  title?: string;
+}
+const { tone = "note", title } = Astro.props;
+const labels = {
+  note: "Note",
+  info: "Next",
+  success: "Tip",
+  warning: "Warning",
+  danger: "Danger",
+  money: "Moves money",
+};
+const role = tone === "money" || tone === "danger" ? "alert" : "note";
+---
+<div role={role} class:list={["crew-callout", tone !== "note" && `crew-callout--${tone}`]}>
+  <span class="crew-callout__label">{title || labels[tone]}</span>
+  <div class="crew-callout__body"><slot /></div>
+</div>

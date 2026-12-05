@@ -1,0 +1,72 @@
+---
+title: List transactions
+summary: Activity is a page of cleared transactions on one account. Ask for the next page with the cursor you just received.
+kicker: Guide · 4 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 20
+toc:
+  - { id: before, label: Before you start }
+  - { id: page, label: "1. Read one page" }
+  - { id: notice, label: What to notice }
+  - { id: fails, label: If it fails }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+`crew transactions list` reads `ActivityList`. That document loads an account with `node(id:)` and pages `cashTransactions`.
+
+## Before you start
+
+You need an account id from `crew pockets list --json`. The default page size in the document is 50. `--limit` changes it.
+
+## Read one page
+
+<ol class="p-steps">
+<li>
+<h3 id="page">Read one page</h3>
+<p>Omit the cursor on the first page. The next page uses <code>pageInfo.endCursor</code>.</p>
+<CodeSample
+  cli={`crew transactions list --limit 20 --json`}
+  query={`query ActivityList($accountId: ID!, $cursor: String, $pageSize: Int) {
+  account: node(id: $accountId) {
+    ... on Account {
+      cashTransactions(first: $pageSize, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        edges { node { id } }
+      }
+    }
+  }
+}`}
+  variables={`{
+  "accountId": "example-checking",
+  "pageSize": 20
+}`}
+  response={`{
+  "data": {
+    "account": {
+      "cashTransactions": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "edges": []
+      }
+    }
+  }
+}`}
+/>
+</li>
+</ol>
+
+## What to notice
+
+- Amounts on a transaction are integer cents.
+- `--since 30d` is a filter this CLI applies. The day boundary uses `CREW_TZ`, or the machine's zone when that is unset.
+- A filter rename in September 2026 broke community clients. The old and new field names are not recorded in this repository.
+
+## If it fails
+
+A malformed page argument can come back as HTTP 500. Page forward with `first` and `after`. This CLI's own hint says a 500 shows up on bad pagination arguments.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/guides/paginate-results/">How cursors work →</a>
+</Callout>

@@ -1,0 +1,27 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import OperationView from "../../../components/OperationView.astro";
+import { loadOperations, splitName } from "../../../lib/catalog";
+import { url } from "../../../lib/paths";
+
+export function getStaticPaths() {
+  return loadOperations().map((op) => ({ params: { slug: op.name } }));
+}
+const op = loadOperations().find((item) => item.name === Astro.params.slug);
+if (!op) throw new Error(`missing operation ${Astro.params.slug}`);
+const md = url(`reference/operations/${op.name}.md`);
+---
+<DocsLayout
+  title={op.title}
+  description={op.summary}
+  section="reference"
+  current={op.name}
+  wide={true}
+  markdownHref={md}
+  kind={op.kind === "mutation" ? "Operation" : "Operation"}
+  evidence={op.tested ? "Tested" : op.published ? "Official" : "Captured"}
+  money={op.money}
+>
+  <span class="p-sr">{splitName(op.name)} {splitName(op.title)} pocket subaccount allocation plan</span>
+  <OperationView op={op} />
+</DocsLayout>

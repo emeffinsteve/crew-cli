@@ -1,0 +1,87 @@
+---
+title: Your token changes on every response
+summary: Sign-in is a text code, then an email code. After that, every response can hand you a new token. Save it before you read the body.
+kicker: Concept · 6 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 50
+toc:
+  - { id: four, label: Sign-in is four requests }
+  - { id: rotate, label: The token rotates }
+  - { id: why, label: Why did I get a 401? }
+  - { id: unknown, label: What we don't know }
+  - { id: practice, label: In practice }
+  - { id: terms, label: Key terms }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+You sign in with `crew login`, or with the four REST calls under `https://api.trycrew.com/willow/auth`. GraphQL does not log you in. This page will not tell you how long a token lasts. Crew has not said.
+
+## Sign-in is four requests
+
+Phone numbers are US or Canada and are sent as 10 digits. The samples use 5551234567. Put a real number only in your own shell, as `CREW_PHONE` or `--phone +15551234567`.
+
+| Request | You send | You get | Evidence |
+| --- | --- | --- | --- |
+| `POST /send_sms_otp` | `{"phone":"5551234567"}` | `{"phone_id":"..."}` | Tested |
+| `POST /auth_sms_otp` | `{"otp":"...","phone_id":"..."}` | A token in the `authorization` header. Body includes `email` (often masked) and `isSingleFactor`. | Tested |
+| `POST /send_email_otp` | `{"email":"you@example.com"}` with the token | `{"email_id":"..."}` and a rotated token | Tested |
+| `POST /auth_email_otp` | `{"otp":"...","email_id":"..."}` | The session token | Tested |
+
+When `isSingleFactor` is true, this CLI skips the email steps and treats the SMS token as the session. That branch is in the client because the field comes back on the SMS response.
+
+<CodeSample
+  rest={{ path: "/send_sms_otp", body: '{"phone":"5551234567"}' }}
+  cli={`crew login --phone +15551234567`}
+/>
+
+The code is not echoed. If it has not arrived, `crew login` exits 2 and prints the next command. Run that. It continues the saved step and does not send a second text.
+
+## The token rotates
+
+Each response may carry a new token in the `authorization` header. This CLI strips an optional `Bearer` prefix, stores the token, and sends `Authorization: Bearer <token>` on the next call. It writes the new token before it parses the body.
+
+<CodeSample
+  query={`query CurrentUser {
+  currentUser { id }
+}`}
+  cli={`crew auth status --check`}
+/>
+
+Two processes that share one token will retire it out from under each other. The second call sends a dead token and gets 401.
+
+<Callout tone="warning" title="One script at a time">
+A token can move money. Treat it like the password to the account. Never put it on the command line. Import one with <code>crew auth token-import --stdin</code> if you already have a browser session.
+</Callout>
+
+## Why did I get a 401?
+
+The token you sent was rejected. This CLI marks the session unusable and the next command tells you to log in. There is no refresh call in this client.
+
+`crew auth logout` deletes the local files. It does not revoke the session on Crew's side.
+
+## What we don't know
+
+| Question | Status | Safe default |
+| --- | --- | --- |
+| How long does a token last? | Unknown | Treat 401 as "sign in again." |
+| Is there a refresh request? | Unknown | Plan on the full sign-in. |
+| May a third party use this API? | Unknown | Use your own account. Read Crew's terms yourself. |
+
+## In practice
+
+- Read the token from the environment or from this CLI's session file. Do not paste it into a chat.
+- Save the new header before you do anything else with the response.
+- Run one process per token.
+
+## Key terms
+
+- **OTP.** The one-time code in the text or the email.
+- **Rotation.** A new token on a response. The old one stops working.
+- **phone_id / email_id.** Handles for the code you just asked for. Not the token.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/auth/">The four calls, as a reference page →</a>
+</Callout>

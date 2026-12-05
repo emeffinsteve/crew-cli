@@ -1,0 +1,32 @@
+/* Source: trycrew.com :root. Names kept verbatim. */
+:root{
+--color-blue:#00798f;--color-blue-dark:#006476;--color-blue-light:#1791a6;
+--color-black:#1d1d1d;--color-white:#fff;--color-ink:#141310;
+--color-bg:#fdfbfa;--color-bg-app:#f5f0ed;--color-beige-subtle:#f5f1ed;--color-beige-strong:#dad2c9;
+--color-grey-100:#ddd;--color-grey-200:#b6b6b6;--color-grey-400:#474747;--color-grey-500:#333;
+--color-focus:#4d65ff;
+/* Semantic aliases (source) */
+--color-text:var(--color-black);--color-text-secondary:var(--color-grey-400);--color-text-on-primary:var(--color-white);
+--color-primary:var(--color-blue);--color-primary-hover:var(--color-blue-dark);
+--color-surface:var(--color-white);--color-border:#d4d4d8;
+/* Semantic aliases (extension) */
+--color-text-muted:#6f6a64;--color-text-link:var(--color-blue);--color-text-on-inverse:var(--color-bg);
+--surface-page:var(--color-bg);--surface-card:var(--color-beige-subtle);--surface-raised:var(--color-white);--surface-inverse:var(--color-ink);--surface-band:var(--color-beige-subtle);
+--color-border-subtle:#ebe5df;--color-border-strong:var(--color-beige-strong);
+--gradient-primary:linear-gradient(to bottom right,var(--color-blue),var(--color-blue-light));
+/* Status (extension, tuned to Crew's warm neutrals) */
+--color-info:var(--color-blue-dark);--color-info-bg:#e3f1f4;--color-info-border:#b5d9e0;
+--color-success:#1f7a4d;--color-success-bg:#e7f3ec;--color-success-border:#b9dcc8;
+--color-warning:#8a5300;--color-warning-bg:#fbf1dd;--color-warning-border:#ecd3a0;
+--color-danger:#b3261e;--color-danger-hover:#96201a;--color-danger-bg:#fbecea;--color-danger-border:#f0c4bf;
+/* HTTP methods (extension) */
+--method-get:var(--color-blue-dark);--method-get-bg:var(--color-info-bg);
+--method-post:var(--color-success);--method-post-bg:var(--color-success-bg);
+--method-put:var(--color-warning);--method-put-bg:var(--color-warning-bg);
+--method-patch:var(--color-warning);--method-patch-bg:var(--color-warning-bg);
+--method-delete:var(--color-danger);--method-delete-bg:var(--color-danger-bg);
+/* Code (extension) */
+--code-bg:var(--color-ink);--code-header-bg:#221f1b;--code-border:#2e2a25;--code-text:#f5f1ed;--code-muted:#8c857b;
+--code-inline-bg:var(--color-beige-subtle);--code-inline-text:var(--color-black);
+--syntax-comment:#8c857b;--syntax-keyword:#6cc5d6;--syntax-string:#9bd3ad;--syntax-number:#e9b872;--syntax-property:#f5f1ed;--syntax-punctuation:#b6b6b6;--syntax-function:#f0a99f;
+}

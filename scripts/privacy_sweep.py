@@ -38,12 +38,15 @@ _BACK = chr(92)
 _BACK_RE = _BACK + _BACK
 _NAME = r"[A-Za-z0-9._\-]+"
 _BULLET = chr(0x2022) + chr(0x00B7) + chr(0x25CF)
+# A slash-led path. The prefix keeps a relative "workspace" segment in a
+# lockfile from matching. A path that starts at the slash still matches.
+_BEFORE = r"(?:^|[\s\"'])"
 ABS_PATH = re.compile(
-    _SLASH + "workspace" + _SLASH
+    _BEFORE + _SLASH + "workspace" + _SLASH
     + "|"
-    + _SLASH + "home" + _SLASH + _NAME + _SLASH
+    + _BEFORE + _SLASH + "home" + _SLASH + _NAME + _SLASH
     + "|"
-    + _SLASH + "Users" + _SLASH + _NAME + _SLASH
+    + _BEFORE + _SLASH + "Users" + _SLASH + _NAME + _SLASH
 )
 WIN_USER_PATH = re.compile(
     r"[A-Za-z]:(?:" + _BACK_RE + r"|/)" + "Users" + r"(?:" + _BACK_RE + r"|/)"

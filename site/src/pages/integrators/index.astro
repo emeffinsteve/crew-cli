@@ -1,0 +1,15 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import Prov from "../../components/Prov.astro";
+import { editUrl, url } from "../../lib/paths";
+const md = url("integrators.md");
+---
+<DocsLayout title="Integrators" description="Crew documents integrator webhooks. This project has not called them. Personal accounts are a different API." section="project" current="integrators" markdownHref={md} kind="Concept" evidence="Official" wide>
+  <h1 class="crew-headline">Integrator access is a different door</h1>
+  <div class="p-meta"><Prov kind="official" /><span class="crew-badge crew-badge--outline">Not tested by us</span></div>
+  <p style="font-size:var(--text-lg)">Crew's own docs describe integrator authentication and webhooks. This CLI does not implement them, and this project has not called them. A personal account uses the SMS-then-email login on this site, not that program.</p>
+  <p>Webhooks for an individual account are not part of what this CLI can do. If you are an integrator, use Crew's docs for that program and treat anything there as documented by Crew and untested here.</p>
+  <p>Whether a personal script is allowed under Crew's terms is not something this site can answer. <Prov kind="unknown" /></p>
+  <PageFoot source="The gap review of docs.trycrew.com, December 5, 2026" editHref={editUrl("site/src/pages/integrators/index.astro")} markdownHref={md} />
+</DocsLayout>

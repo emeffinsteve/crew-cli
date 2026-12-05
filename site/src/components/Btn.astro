@@ -1,0 +1,18 @@
+---
+interface Props {
+  href?: string;
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md" | "lg";
+  block?: boolean;
+  id?: string;
+  type?: "button" | "submit";
+  disabled?: boolean;
+}
+const { href, variant = "secondary", size = "sm", block = false, id, type = "button", disabled = false } = Astro.props;
+const cls = ["crew-btn", variant !== "primary" && `crew-btn--${variant}`, size !== "md" && `crew-btn--${size}`, block && "crew-btn--block"].filter(Boolean);
+---
+{href ? (
+  <a href={href} id={id} class:list={cls}><span class="crew-btn__fill" aria-hidden="true"></span><span class="crew-btn__label"><slot /></span></a>
+) : (
+  <button type={type} id={id} class:list={cls} disabled={disabled || undefined}><span class="crew-btn__fill" aria-hidden="true"></span><span class="crew-btn__label"><slot /></span></button>
+)}

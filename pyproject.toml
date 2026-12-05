@@ -25,8 +25,8 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/emeffinsteve/crew-cli"
-Documentation = "https://github.com/emeffinsteve/crew-cli/blob/main/docs/commands.md"
+Homepage = "https://emeffinsteve.github.io/crew-cli/"
+Documentation = "https://emeffinsteve.github.io/crew-cli/"
 Issues = "https://github.com/emeffinsteve/crew-cli/issues"
 Source = "https://github.com/emeffinsteve/crew-cli"
 

@@ -1,0 +1,40 @@
+---
+import { getCollection, render } from "astro:content";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import Prov from "../../components/Prov.astro";
+import { editUrl, url, VERIFIED } from "../../lib/paths";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("concepts");
+  return entries.map((entry) => ({ params: { slug: entry.id } }));
+}
+const { slug } = Astro.params;
+const entry = (await getCollection("concepts")).find((item) => item.id === slug);
+if (!entry) throw new Error(`missing concept ${slug}`);
+const { Content } = await render(entry);
+const md = url(`concepts/${entry.id}.md`);
+---
+<DocsLayout
+  title={entry.data.title}
+  description={entry.data.summary}
+  section="concepts"
+  current={entry.id}
+  toc={entry.data.toc}
+  markdownHref={md}
+  kind="Concept"
+  evidence={entry.data.evidence}
+>
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("concepts/")}>Concepts</a><span>›</span><span>{entry.data.title}</span></nav>
+  <p class="p-kicker">{entry.data.kicker}</p>
+  <h1 class="crew-headline">{entry.data.title}</h1>
+  <div class="p-meta">
+    <Prov kind={entry.data.evidence} date={entry.data.evidence === "tested" ? VERIFIED : undefined} />
+  </div>
+  <p style="font-size:var(--text-lg)">{entry.data.summary}</p>
+  <details class="p-toc-m"><summary>On this page</summary>
+    {entry.data.toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
+  </details>
+  <div class="p-prose"><Content /></div>
+  <PageFoot source="crew-cli source and docs/api-operations.md" verified={VERIFIED} editHref={editUrl(`site/src/content/concepts/${entry.id}.mdx`)} markdownHref={md} />
+</DocsLayout>

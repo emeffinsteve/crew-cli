@@ -1,0 +1,40 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import Prov from "../../../components/Prov.astro";
+import Callout from "../../../components/Callout.astro";
+import PageFoot from "../../../components/PageFoot.astro";
+import { editUrl, url } from "../../../lib/paths";
+const toc = [
+  { id: "limits", label: "Limits" },
+  { id: "only-crew", label: "What only Crew can answer" },
+];
+const md = url("reference/limits.md");
+---
+<DocsLayout title="Limits nobody has published" description="Rate limits, token lifetime, idempotency, and timeouts are Unknown. Safe defaults are recommendations." section="reference" current="limits" toc={toc} markdownHref={md} kind="Error" evidence="Unknown">
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("reference/")}>Reference</a><span>›</span><span>Limits</span></nav>
+  <p class="p-kicker">Reference</p>
+  <h1 class="crew-headline">Limits nobody has published</h1>
+  <div class="p-meta"><Prov kind="unknown" /></div>
+  <p style="font-size:var(--text-lg);max-width:760px">Crew hasn't published rate limits. We haven't hit one. Keep to one request every few seconds and back off if you see 429 or 5xx. That is a habit, not a measured ceiling.</p>
+  <details class="p-toc-m"><summary>On this page</summary>{toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}</details>
+  <h2 id="limits">Limits</h2>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>Topic</th><th>Status</th><th>What we can say</th><th>Safe default</th><th>Last checked</th></tr></thead>
+      <tbody>
+        <tr><td>Rate limits</td><td><Prov kind="unknown" /></td><td class="p-full">No number and no rate-limit header in this repository.</td><td class="p-full">One request every few seconds. Prefer once a minute when polling.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Token lifetime</td><td><Prov kind="unknown" /></td><td class="p-full">Observed only as: the token can rotate on a response, and 401 means it is dead.</td><td class="p-full">Treat 401 as "sign in again."</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Token refresh</td><td><Prov kind="unknown" /></td><td class="p-full">No refresh request is implemented or documented here.</td><td class="p-full">Plan on the full sign-in.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Idempotency</td><td><Prov kind="unknown" /></td><td class="p-full">initiateTransfer has no key in the input this CLI sends. Whether Crew dedupes is not published. This CLI refuses the same from, to, and amount for 10 minutes. That window is ours.</td><td class="p-full">Never retry a write blind.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Timeouts</td><td><Prov kind="unknown" /></td><td class="p-full">No server timeout is documented. This CLI uses its own client timeout.</td><td class="p-full">Pick a client timeout. On expiry, read before you resend.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Versioning</td><td><Prov kind="unknown" /></td><td class="p-full">No version header. Docs lag the app.</td><td class="p-full">Watch this changelog. It is not a nightly feed yet.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Sandbox</td><td><span class="crew-badge crew-badge--strong">None</span></td><td class="p-full">One live environment.</td><td class="p-full">Read first. Write small.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Browser calls (CORS)</td><td><Prov kind="unknown" /></td><td class="p-full">Untested from this site's origin.</td><td class="p-full">Use curl or crew. The explorer's send switch is optional and off.</td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Page size</td><td><Prov kind="unknown" /></td><td class="p-full">The activity document defaults to 50. A maximum is not published.</td><td class="p-full">Stay near 50.</td><td class="p-muted">Dec 5, 2026</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2 id="only-crew">What only Crew can answer</h2>
+  <Callout tone="note" title="We can't fill these in">Rate limits. Token lifetime and refresh. Idempotency on Crew's side. The full error list and which errors are safe to retry. A versioning policy. How chat subscriptions connect. Whether third parties may use this API. A sandbox.</Callout>
+  <PageFoot source="This repository's client, docs, and the December 5, 2026 gap review" editHref={editUrl("site/src/pages/reference/limits/index.astro")} markdownHref={md} />
+</DocsLayout>

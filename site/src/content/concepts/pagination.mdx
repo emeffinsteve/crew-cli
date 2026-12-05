@@ -1,0 +1,28 @@
+---
+title: Pages use a cursor
+summary: The activity list is the paged read this CLI uses. Ask for first and after, and stop on hasNextPage.
+kicker: Concept · 2 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 40
+toc:
+  - { id: fields, label: Fields }
+  - { id: practice, label: In practice }
+---
+
+`cashTransactions` on an account is a Relay-style connection: `pageInfo { hasNextPage endCursor }` and `edges { node }`. The variable this CLI calls `pageSize` is passed as `first`. The variable `cursor` is passed as `after`.
+
+## Fields
+
+| Field | Role |
+| --- | --- |
+| `first` | Page size. The document defaults to 50. |
+| `after` | Cursor from the previous `endCursor`. |
+| `hasNextPage` | Whether to ask again. |
+| `total` | A count on some other connections in these documents. Not named `totalCount` here. |
+
+Pockets on `AllAccounts` are a list, not this connection.
+
+## In practice
+
+Follow the steps in the pagination guide. If a page argument is wrong, you can get HTTP 500 instead of a GraphQL error. Fix the arguments. Do not retry them unchanged.

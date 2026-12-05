@@ -1,0 +1,86 @@
+---
+title: Pay a bill from a transaction
+summary: Two mutations attach a transaction to a bill. One consumes a scheduled occurrence. The other is an extra payment and does not.
+kicker: Guide · 5 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 40
+toc:
+  - { id: before, label: Before you start }
+  - { id: which, label: Which call }
+  - { id: occurrence, label: Pay one occurrence }
+  - { id: extra, label: Pay extra }
+  - { id: fails, label: If it fails }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+You already have a transaction, and you want it to count toward Electric Co. Neither call below transfers money. Both change which bill that transaction is attached to.
+
+## Before you start
+
+Read the bill and the transaction first.
+
+```
+crew bills list --json
+crew transactions list --limit 20 --json
+```
+
+`assignTransactionToBillPaymentByDate` was confirmed live. `createUnscheduledBillPayment` has been used for an extra payment. `unassignTransactionFromBill` is implemented and was not confirmed live.
+
+## Which call
+
+| You want | Call | What happens to the schedule |
+| --- | --- | --- |
+| One due date | `assignTransactionToBillPaymentByDate` | That occurrence is consumed. The date has to be the occurrence's `expectedDate`. |
+| An extra payment | `createUnscheduledBillPayment` | The schedule is unchanged. |
+
+## Pay one occurrence
+
+Read `firstUpcomingPayment.expectedDate` on the bill before you pick `--date`.
+
+<CodeSample
+  cli={`crew bills pay-occurrence --bill 'Electric Co' --transaction example-transaction --date 2026-12-18`}
+  query={`mutation AssignTransactionToBillPaymentByDate($input: AssignTransactionToBillPaymentByDateInput!, $date: Date!) {
+  assignTransactionToBillPaymentByDate(input: $input) {
+    result { id expectedDate }
+  }
+}`}
+  variables={`{
+  "input": {
+    "billId": "example-bill",
+    "cashTransactionId": "example-transaction",
+    "expectedDate": "2026-12-18"
+  },
+  "date": "2026-12-05"
+}`}
+/>
+
+The first command is a dry run. Repeat it with `--yes` after you have checked the bill name, the transaction, and the date.
+
+## Pay extra
+
+<CodeSample
+  cli={`crew bills pay-extra --bill 'Electric Co' --transaction example-transaction`}
+  query={`mutation CreateUnscheduledBillPayment($input: CreateUnscheduledBillPaymentInput!, $date: Date!) {
+  createUnscheduledBillPayment(input: $input) {
+    result { id }
+  }
+}`}
+  variables={`{
+  "input": {
+    "billId": "example-bill",
+    "cashTransactionId": "example-transaction"
+  },
+  "date": "2026-12-05"
+}`}
+/>
+
+## If it fails
+
+Already on that bill: the CLI no-ops and exits 0. Already on a different bill: exit 4. Dry-run `crew bills unassign --transaction example-transaction`, then unassign with `--yes` only if you want it detached, then attach it again.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/operations/AssignTransactionToBillPaymentByDate/">The occurrence mutation, field by field →</a>
+</Callout>

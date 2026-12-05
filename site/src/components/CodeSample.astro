@@ -1,0 +1,48 @@
+---
+import CodeBlock from "./CodeBlock.astro";
+import { graphqlSamples, restSamples, type RestCall } from "../lib/samples";
+interface Props {
+  query?: string;
+  variables?: string;
+  response?: string;
+  cli?: string;
+  warn?: boolean;
+  rest?: RestCall;
+}
+const { query, variables, response, cli, warn = false, rest } = Astro.props;
+const samples = rest ? restSamples(rest) : query ? graphqlSamples(query, variables, warn) : {};
+if (cli) samples.cli = `${warn ? "# Moves real money. Check the amount first.\n" : ""}${cli.trim()}`;
+const labels: Record<string, string> = {
+  curl: "curl",
+  js: "JavaScript",
+  python: "Python",
+  cli: "crew-cli",
+  graphql: "GraphQL",
+};
+const order = ["curl", "js", "python", "cli", "graphql"];
+const tabs = order.filter((key) => samples[key]);
+---
+<div class="p-code" data-code-tabs>
+  {warn && <p class="p-warnline">This sample moves real money when you run it. Check the amount first.</p>}
+  <div class="p-tabscroll">
+    <div class="crew-tabs crew-tabs--pill">
+      <div class="crew-tabs__list" role="tablist" aria-label="Language">
+        {tabs.map((key, i) => (
+          <button type="button" class="crew-tabs__tab" role="tab" data-lang={key} aria-selected={i === 0 ? "true" : "false"}>{labels[key]}</button>
+        ))}
+      </div>
+    </div>
+  </div>
+  {tabs.map((key, i) => (
+    <div data-pane={key} hidden={i === 0 ? undefined : true}>
+      <CodeBlock title={key === "graphql" ? "Operation" : key === "cli" ? "Command" : "Request"} code={samples[key]} />
+    </div>
+  ))}
+  {variables && (
+    <div data-vars hidden>
+      <CodeBlock title="Variables" code={variables} />
+    </div>
+  )}
+  {response && <CodeBlock title="Response" code={response} />}
+  {response && <p class="p-caption">Example data. Your ids and amounts will differ.</p>}
+</div>

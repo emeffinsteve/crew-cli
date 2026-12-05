@@ -1,0 +1,39 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import Prov from "../../components/Prov.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { counts } from "../../lib/catalog";
+import { editUrl, url } from "../../lib/paths";
+const c = counts();
+const toc = [{ id: "matrix", label: "Matrix" }];
+const md = url("knowledge.md");
+---
+<DocsLayout title="What we know and don't" description="A matrix of rate limits, token lifetime, idempotency, errors, versioning, subscriptions, CORS, sandbox, and webhooks." section="project" current="knowledge" toc={toc} markdownHref={md} kind="Concept" evidence="Unknown">
+  <nav class="p-crumb" aria-label="Breadcrumb"><span>Project</span><span>›</span><span>What we know and don't</span></nav>
+  <p class="p-kicker">Knowledge</p>
+  <h1 class="crew-headline">What we know, and what only Crew knows</h1>
+  <p style="font-size:var(--text-lg)">Most of the missing reference is fillable from the app and from this CLI. The operational contract is not. This page is that split, checked December 5, 2026.</p>
+  <details class="p-toc-m"><summary>On this page</summary><a href="#matrix">Matrix</a></details>
+  <h2 id="matrix">Matrix</h2>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>Topic</th><th>Status</th><th>Detail</th><th>Evidence</th><th>Last checked</th></tr></thead>
+      <tbody>
+        <tr><td>Cents, dates, Relay ids</td><td>Known</td><td class="p-full">Wire amounts are integer cents. Dates are YYYY-MM-DD. Ids are opaque.</td><td><Prov kind="tested" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Auth flow</td><td>Known</td><td class="p-full">SMS, then email, unless isSingleFactor. Token may rotate every response.</td><td><Prov kind="tested" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Operation list</td><td>Partly</td><td class="p-full">{c.total} operations in this repo. Crew's snapshot has 97, with names we do not fully overlap. Introspection is off.</td><td><Prov kind="captured" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Field descriptions</td><td>Partly</td><td class="p-full">Filled where this CLI sends or selects the field. Otherwise the index has the variable and not the meaning.</td><td><Prov kind="inferred" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Error catalog</td><td>Partly</td><td class="p-full">401, GraphQL errors, pagination 500, introspection forbidden. No full code list.</td><td><Prov kind="tested" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Rate limits</td><td>Unknown</td><td class="p-full">Not published. Not hit in this project's notes.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Token lifetime and refresh</td><td>Unknown</td><td class="p-full">Rotation and 401 only.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Idempotency</td><td>Unknown</td><td class="p-full">No key on initiateTransfer. CLI adds a 10 minute duplicate guard.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Versioning</td><td>Unknown</td><td class="p-full">No version. September 2026 filter rename broke clients. Field names not stored here.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Subscriptions</td><td>Unknown</td><td class="p-full">Chat subscriptions are reported in the gap review. Transport and names are not in this index.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>CORS</td><td>Unknown</td><td class="p-full">Not tested from a browser origin other than Crew's app.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Sandbox</td><td>Unknown</td><td class="p-full">None that this project can use. Only Crew could add one.</td><td><Prov kind="unknown" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+        <tr><td>Webhooks for individuals</td><td>Known absent</td><td class="p-full">Documented for integrators, not for a personal account. This project has not called them.</td><td><Prov kind="official" /></td><td class="p-muted">Dec 5, 2026</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <PageFoot source="docs/api-operations.md and the December 5, 2026 gap review" editHref={editUrl("site/src/pages/knowledge/index.astro")} markdownHref={md} />
+</DocsLayout>

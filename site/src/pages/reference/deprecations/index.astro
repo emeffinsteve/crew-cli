@@ -1,0 +1,26 @@
+---
+import DocsLayout from "../../../layouts/DocsLayout.astro";
+import PageFoot from "../../../components/PageFoot.astro";
+import Prov from "../../../components/Prov.astro";
+import { editUrl, url } from "../../../lib/paths";
+const md = url("reference/deprecations.md");
+---
+<DocsLayout title="Deprecations" description="Crew's December 4, 2026 snapshot marks 10 mutations deprecated. This repository names one replacement." section="reference" current="deprecations" markdownHref={md} kind="Operation" evidence="Captured" wide>
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("reference/")}>Reference</a><span>›</span><span>Deprecations</span></nav>
+  <h1 class="crew-headline">Deprecations</h1>
+  <p style="font-size:var(--text-lg)">Crew's docs snapshot from December 4, 2026 marks 10 mutations deprecated. This repository does not copy the other nine names, so they do not have pages here. There is no published retirement date.</p>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>Deprecated</th><th>Replacement</th><th>Evidence</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="crew-table__mono p-strike">assignTransactionToBillPayment</td>
+          <td class="p-full"><a href={url("reference/operations/AssignTransactionToBillPaymentByDate/")}>assignTransactionToBillPaymentByDate</a>. It was not in the published mutation list. This CLI has run it. It pays one occurrence. Pass the date.</td>
+          <td><Prov kind="captured" /> <Prov kind="tested" date="Dec 5, 2026" /></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p><code>undeleteBill</code> is published and is not wired into this CLI. <code>bills delete</code> calls <code>deleteBill</code> and cannot undo that from here.</p>
+  <PageFoot source="docs/api-operations.md" editHref={editUrl("site/src/pages/reference/deprecations/index.astro")} markdownHref={md} />
+</DocsLayout>

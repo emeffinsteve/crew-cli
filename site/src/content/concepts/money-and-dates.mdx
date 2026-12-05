@@ -1,0 +1,57 @@
+---
+title: Money is integer cents
+summary: Every amount on the wire is a whole number of cents. 12345 is $123.45. The crew command speaks dollars and converts.
+kicker: Concept · 3 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 30
+toc:
+  - { id: example, label: A small example }
+  - { id: formats, label: Formats at a glance }
+  - { id: practice, label: In practice }
+  - { id: terms, label: Key terms }
+---
+
+import CodeBlock from "../../components/CodeBlock.astro";
+
+Crew's docs do not spell this out in this repository's notes. The reads this CLI makes, and the writes it sends, use integer cents. There is no currency field on those balance selections.
+
+## A small example
+
+Electric Co, $123.45, due December 18. The numbers are the API's. The names are made up.
+
+<CodeBlock
+  title="Response fragment"
+  code={`{
+  "name": "Electric Co",
+  "amount": 12345,
+  "reservedAmount": 12345,
+  "expectedDate": "2026-12-18"
+}`}
+/>
+<p class="p-caption">Example data. Your ids and amounts will differ.</p>
+
+## Formats at a glance
+
+| Kind | Format | Example | Evidence |
+| --- | --- | --- | --- |
+| Money on the wire | Integer cents | 12345 | Tested |
+| Money on the CLI | Dollars | 123.45 | Tested |
+| Calendar date | YYYY-MM-DD, no zone | 2026-12-18 | Tested |
+| Timestamp | ISO 8601 UTC, where a selection has one | 2026-12-05T15:00:00Z | Captured |
+| Largest allowed amount | Not published |  | Unknown |
+
+A cleared balance uses `clearedBalance`. A bill amount uses `amount`. A plan uses `monthlyTargetAmount`. All three are cents.
+
+## In practice
+
+- Keep cents as integers until you show a person a dollar amount.
+- Write the dollars next to a sample: `12345` is $123.45.
+- Two extra zeros move 100 times the money. Read the dry run.
+- Do not convert a due date into a timestamp. It has no zone.
+
+## Key terms
+
+- **Cents.** The unit on the wire.
+- **Date.** The scalar for YYYY-MM-DD.
+- **Cleared balance.** The balance this CLI prints. It is not a pending amount.

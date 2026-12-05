@@ -1,0 +1,24 @@
+---
+import Btn from "./Btn.astro";
+import { ISSUES, SNAPSHOT, url } from "../lib/paths";
+interface Props {
+  source: string;
+  verified?: string;
+  editHref: string;
+  markdownHref: string;
+}
+const { source, verified = "Dec 5, 2026", editHref, markdownHref } = Astro.props;
+---
+<footer class="p-foot">
+  <div class="p-foot__row">
+    <span><strong>Source:</strong> {source}</span>
+    <span><strong>Last verified:</strong> {verified} (ET)</span>
+    <span><strong>Snapshot:</strong> <code>{SNAPSHOT}</code></span>
+  </div>
+  <div class="p-foot__row">
+    <Btn href={ISSUES}>Report drift</Btn>
+    <Btn href={editHref}>Edit this page</Btn>
+    <Btn href={markdownHref}>Markdown</Btn>
+    <Btn href={url("llms.txt")}>Open llms.txt</Btn>
+  </div>
+</footer>

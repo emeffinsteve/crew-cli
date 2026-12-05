@@ -1,0 +1,20 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { editUrl, url } from "../../lib/paths";
+const md = url("tools/agent-kit.md");
+---
+<DocsLayout title="Agent kit" description="Files an agent should read before it calls Crew: AGENTS.md, skills, and llms.txt." section="tools" current="agent-kit" markdownHref={md} kind="Tool" wide>
+  <h1 class="crew-headline">Agent kit</h1>
+  <p style="font-size:var(--text-lg)">Give an agent the Markdown, not a screenshot. Writes stay dry-run until a person agrees to the amount and the endpoints.</p>
+  <ul>
+    <li><a href={url("llms.txt")}>llms.txt</a> and <a href={url("llms-full.txt")}>llms-full.txt</a> on this site.</li>
+    <li><a href={url("guides/use-with-an-ai-agent/")}>Use this API with an agent</a></li>
+    <li><a href={url("guides/safe-writes-checklist/")}>Safe writes checklist</a></li>
+    <li><a href="https://github.com/emeffinsteve/crew-cli/blob/main/AGENTS.md">AGENTS.md</a></li>
+    <li><a href="https://github.com/emeffinsteve/crew-cli/blob/main/llms.txt">The repo's own llms.txt</a>, which maps the CLI files.</li>
+    <li>Skills: crew-balances, crew-bills, crew-attach-transaction, crew-move-money, crew-pocket-plan.</li>
+  </ul>
+  <p>There is no MCP server in this repository. The CLI is the interface: <code>--json</code>, exit codes, and <code>--yes</code> only after a dry run.</p>
+  <PageFoot source="AGENTS.md and skills/" editHref={editUrl("AGENTS.md")} markdownHref={md} />
+</DocsLayout>

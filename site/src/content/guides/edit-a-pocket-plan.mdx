@@ -1,0 +1,62 @@
+---
+title: Edit a pocket plan
+summary: updateAllocation changes the monthly target for a pocket. The money sitting in the pocket stays where it is.
+kicker: Guide · 5 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 50
+toc:
+  - { id: before, label: Before you start }
+  - { id: set, label: Change the target }
+  - { id: create, label: When there is no plan }
+  - { id: notice, label: What to notice }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+A pocket plan is an allocation: a pocket, a monthly amount in cents, and a schedule. `crew plan set` calls `updateAllocation`. A live save accepted `allocationId`, `anchorDate`, `endDate`, `frequency`, `frequencyInterval`, `monthlyTargetAmount`, `doNotExceedTarget`, and `nickname`.
+
+## Before you start
+
+`crew plan list` shows the current rows. Create and delete are implemented in this CLI and were not confirmed live. Say that to yourself before you pass `--yes` on those two.
+
+## Change the target
+
+The CLI merges the flags you pass into the current allocation. Fields you omit are kept. The command takes dollars. `123` is $123.00, which is `12300` cents.
+
+<CodeSample
+  cli={`crew plan set --pocket Groceries --monthly 123
+crew plan set --pocket Groceries --monthly 123 --yes`}
+  query={`mutation UpdatePocketAllocation($input: UpdateAllocationInput!) {
+  updateAllocation(input: $input) {
+    result { id monthlyTargetAmount frequency }
+  }
+}`}
+  variables={`{
+  "input": {
+    "allocationId": "example-allocation",
+    "monthlyTargetAmount": 12300,
+    "frequency": "WEEKLY",
+    "frequencyInterval": 1,
+    "anchorDate": "2026-01-15",
+    "doNotExceedTarget": true
+  }
+}`}
+/>
+
+## When there is no plan
+
+`crew plan create --pocket Groceries --monthly 123 --frequency weekly --anchor-date 2026-01-15` calls `createAllocation`. If a plan already exists, the CLI exits 4. Switch to `plan set`. Do not delete and recreate to change an amount.
+
+Delete needs `--confirm-name Groceries` and `--yes`. It removes the plan. It does not empty the pocket.
+
+## What to notice
+
+A weekly contribution is derived, not sent as its own field: monthly cents × 84 × interval / 365.25. $123.00 a month, weekly, is $28.29. That matches the formula in this repository, which follows the web UI.
+
+Moving money into Groceries is `crew transfers create` or `crew pockets set`. Those call `initiateTransfer`.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/operations/UpdatePocketAllocation/">updateAllocation reference →</a>
+</Callout>

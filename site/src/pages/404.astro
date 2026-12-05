@@ -1,0 +1,10 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { url } from "../lib/paths";
+---
+<DocsLayout title="Page not found" description="That URL is not on this docs site." section="start" current="" markdownHref={url("index.md")} kind="Page" wide>
+  <h1 class="crew-headline">That page isn't here</h1>
+  <p style="font-size:var(--text-lg)">The operation may still exist and not be in this repository's index. Search, or check what we don't know.</p>
+  <p><a href={url("search/")}>Search →</a></p>
+  <p><a href={url("knowledge/")}>What we don't know →</a></p>
+</DocsLayout>

@@ -1,0 +1,41 @@
+---
+title: Safe writes checklist
+summary: Ten checks before a write. The one that matters most is the dry run, and the one after that is not retrying a transfer you cannot see.
+kicker: Guide · 3 min read
+evidence: tested
+money_moving: true
+last_verified: "2026-12-05"
+order: 100
+toc:
+  - { id: checks, label: Checks }
+  - { id: commands, label: Which commands write }
+---
+
+import Callout from "../../components/Callout.astro";
+
+<Callout tone="money">
+Any line with --yes can change a real account. There is no sandbox.
+</Callout>
+
+## Checks
+
+1. You ran `crew auth status` and it is not exit 3.
+2. You read the current pockets, bills, or plan.
+3. Names came from that read. You did not invent an id.
+4. The first write had no `--yes`, and you read the summary.
+5. The dollars, the source, and the destination match what was asked.
+6. You are not sending money to someone else's pocket unless that destination was named.
+7. You are not sweeping "the rest" into a pocket that was not named.
+8. A transfer that just failed or timed out has been checked in `crew transactions list --limit 10`.
+9. You are not passing `--force` or `--skip-check` unless the person asked, and you have said what the guard was blocking.
+10. A bill delete quotes the exact name. It is not reversible from this CLI.
+
+## Which commands write
+
+`pockets set`, `transfers create`, `bills pay-extra`, `bills pay-occurrence`, `bills unassign`, `bills update`, `bills delete`, `plan set`, `plan create`, `plan delete`.
+
+`plan set` changes a target. It does not move the balance. `pockets set` and `transfers create` do. They both call `initiateTransfer`.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/tools/agent-kit/">The files to hand an agent →</a>
+</Callout>

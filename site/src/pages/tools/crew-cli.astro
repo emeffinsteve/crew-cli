@@ -1,0 +1,26 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { editUrl, url } from "../../lib/paths";
+const md = url("tools/crew-cli.md");
+---
+<DocsLayout title="crew-cli" description="Install the unofficial CLI and see the command tree." section="tools" current="crew-cli" markdownHref={md} kind="Tool" wide>
+  <h1 class="crew-headline">crew-cli</h1>
+  <p style="font-size:var(--text-lg)">The command is <code>crew</code>. Python 3.11 or newer. No third-party runtime dependencies. The license is source-available, for personal non-commercial use. It is not an official Crew client.</p>
+  <h2>Install</h2>
+  <CodeBlock title="Install" code={`pipx install git+https://github.com/emeffinsteve/crew-cli.git`} />
+  <h2>Command tree</h2>
+  <CodeBlock title="Commands" code={`crew login
+crew auth          sms-send, sms-verify, email-send, email-verify, status, logout, token-import
+crew pockets       list, set
+crew bills         list, pay-extra, pay-occurrence, unassign, update, delete
+crew plan          list, set, create, delete
+crew income        list
+crew autopilot     status
+crew transactions  list
+crew transfers     destinations, create`} />
+  <p>Exit codes: 0 ok, 1 network or API error, 2 usage, 3 login required, 4 safeguard. <code>--json</code> amounts are cents. Flags take dollars.</p>
+  <p><a href="https://github.com/emeffinsteve/crew-cli/blob/main/docs/commands.md">Full command reference in the repo →</a></p>
+  <PageFoot source="README.md" editHref={editUrl("README.md")} markdownHref={md} />
+</DocsLayout>

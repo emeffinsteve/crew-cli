@@ -14,6 +14,8 @@ class TestGenericPatterns(unittest.TestCase):
     def test_workspace_path_pattern_matches_without_a_literal_in_source(self):
         sample = chr(47) + "workspace" + chr(47) + "proj"
         self.assertTrue(any(item.endswith("path") for item in sweep.generic_hits(sample)))
+        relative = "tests/projects" + chr(47) + "workspace" + chr(47) + "packages"
+        self.assertFalse(any(item.endswith("path") for item in sweep.generic_hits(relative)))
 
     def test_placeholders_are_allowed(self):
         text = "\n".join([

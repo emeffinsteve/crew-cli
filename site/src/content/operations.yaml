@@ -1,0 +1,925 @@
+# Writer overlay for generated operation pages.
+# Keys are operation names from docs/api-operations.md.
+# Add a key to replace the generated summary, arguments, or example.
+# Do not invent fields. If a field is a guess, set evidence: inferred or unknown.
+# Example amounts stay fictional: Groceries, Electric Co, $123.45.
+
+InitiateTransferRuth:
+  summary: Moves money between two of your accounts or pockets. It takes effect right away, and the input has no idempotency key.
+  money_moving: true
+  guide: guides/move-money/
+  before:
+    - label: Auth
+      text: A bearer token from crew login, sent as Authorization. Every response may rotate it.
+      evidence: tested
+    - label: Side effects
+      text: The cleared balances on both sides change. This CLI has used the call.
+      evidence: tested
+    - label: Reversible
+      text: This CLI has no undo. A second transfer the other way puts the money back. The web app also has cancelTransfer. This CLI does not call it, and that call was not confirmed live.
+      evidence: tested
+    - label: Idempotency
+      text: The input this CLI sends has no idempotency key. Whether Crew dedupes on its side is not published.
+      evidence: unknown
+    - label: Safe to retry
+      text: No. A timeout means you do not know if the money moved. Read transactions before you send it again. This CLI also refuses the same from, to, and amount for 10 minutes.
+      evidence: tested
+  signature: |
+    mutation InitiateTransferRuth($input: InitiateTransferInput!) {
+      initiateTransfer(input: $input) {
+        result {
+          id
+          amount
+          memo
+        }
+      }
+    }
+  arguments:
+    - name: input.accountFromId
+      type: ID!
+      required: "Yes"
+      description: Id of the account or pocket the money leaves. Take it from crew pockets list or crew transfers destinations.
+      evidence: tested
+    - name: input.accountToId
+      type: ID!
+      required: "Yes"
+      description: Id of the account or pocket the money enters. A pocket id and an account id are both accepted here.
+      evidence: tested
+    - name: input.amount
+      type: Int!
+      required: "Yes"
+      description: Integer cents. 12345 is $123.45. The crew command takes dollars and converts.
+      evidence: tested
+    - name: input.memo
+      type: String
+      required: "No"
+      description: Optional note stored on the transfer. The CLI sends it when you pass --memo. The return selection includes memo.
+      evidence: tested
+    - name: Other input fields
+      type: ""
+      required: ""
+      description: This repository only sends the four fields above. A per-transfer limit is not published.
+      evidence: unknown
+  returns:
+    - name: result.id
+      type: ID
+      description: Id of the transfer row this call created.
+      evidence: tested
+    - name: result.amount
+      type: Int
+      description: Integer cents, the amount you sent.
+      evidence: tested
+    - name: result.memo
+      type: String
+      description: The memo you sent, when you sent one.
+      evidence: tested
+    - name: result.accountFrom.clearedBalance
+      type: Int
+      description: Cleared balance of the source after the call, in cents.
+      evidence: tested
+    - name: result.accountTo.clearedBalance
+      type: Int
+      description: Cleared balance of the destination after the call, in cents.
+      evidence: tested
+  errors:
+    - saw: HTTP 401
+      text: The token was rejected. Sign in again. If you are not sure the transfer was sent, read transactions before you retry.
+    - saw: GraphQL errors, HTTP 200
+      text: Crew rejected the document or the input. This CLI marks that attempt as failed. Fix the input the message names.
+    - saw: Timeout or HTTP 5xx
+      text: You do not know if the money moved. Do not retry until crew transactions list --limit 10 shows whether it did.
+  example:
+    warn: true
+    cli: |
+      crew transfers create --from Checking --to Groceries --amount 123.45
+      crew transfers create --from Checking --to Groceries --amount 123.45 --yes
+    query: |
+      mutation InitiateTransferRuth($input: InitiateTransferInput!) {
+        initiateTransfer(input: $input) {
+          result {
+            id
+            amount
+            memo
+            accountFrom { id clearedBalance }
+            accountTo { id clearedBalance }
+          }
+        }
+      }
+    variables: |
+      {
+        "input": {
+          "accountFromId": "example-checking",
+          "accountToId": "example-groceries",
+          "amount": 12345,
+          "memo": "Groceries"
+        }
+      }
+    response: |
+      {
+        "data": {
+          "initiateTransfer": {
+            "result": {
+              "id": "example-transfer",
+              "amount": 12345,
+              "memo": "Groceries",
+              "accountFrom": { "id": "example-checking", "clearedBalance": 7655 },
+              "accountTo": { "id": "example-groceries", "clearedBalance": 17345 }
+            }
+          }
+        }
+      }
+  related:
+    - href: guides/move-money/
+      title: Guide
+      body: Read balances, dry-run the transfer, then send it.
+    - href: reference/operations/AllAccounts/
+      title: AllAccounts
+      body: Where pocket ids and cleared balances come from.
+    - href: reference/operations/TransferScreen/
+      title: TransferScreen
+      body: The destination list crew transfers destinations reads.
+
+CurrentUser:
+  summary: Returns the signed-in person and their family id. crew auth status --check uses this as the live read.
+  signature: |
+    query CurrentUser {
+      currentUser {
+        id
+        isApplying
+        isChild
+        family { id }
+      }
+    }
+  arguments:
+    - name: (none)
+      type: ""
+      required: "No"
+      description: currentUser takes no arguments in this document.
+      evidence: official
+  returns:
+    - name: id
+      type: ID
+      description: Opaque id of the signed-in user.
+      evidence: tested
+    - name: isApplying
+      type: Boolean
+      description: Selected by this CLI. The docs snapshot lists currentUser. This repository does not restate Crew's description of the flag.
+      evidence: captured
+    - name: isChild
+      type: Boolean
+      description: Whether this user is a child on the family.
+      evidence: captured
+    - name: family.id
+      type: ID
+      description: The family this user belongs to.
+      evidence: tested
+  example:
+    cli: crew auth status --check
+    query: |
+      query CurrentUser {
+        currentUser {
+          id
+          isApplying
+          isChild
+          family { id }
+        }
+      }
+    response: |
+      {
+        "data": {
+          "currentUser": {
+            "id": "example-user",
+            "isApplying": false,
+            "isChild": false,
+            "family": { "id": "example-family" }
+          }
+        }
+      }
+  related:
+    - href: reference/operations/AllAccounts/
+      title: AllAccounts
+      body: The read that lists accounts and pockets.
+    - href: start/
+      title: Quickstart
+      body: Sign in, then make this call.
+
+AllAccounts:
+  summary: Lists your spend and save accounts, family accounts, and the pockets on them. crew pockets list starts here.
+  guide: guides/read-balances/
+  signature: |
+    query AllAccounts {
+      currentUser {
+        spendAccount {
+          id
+          displayName
+          clearedBalance
+          subaccounts { id displayName clearedBalance subaccountType }
+        }
+      }
+    }
+  before:
+    - label: Auth
+      text: A finished login. The token rotates on this read, as on every call.
+      evidence: tested
+    - label: Side effects
+      text: None on your money.
+      evidence: tested
+    - label: Safe to retry
+      text: "Yes."
+      evidence: tested
+  arguments:
+    - name: (none)
+      type: ""
+      required: "No"
+      description: This document takes no variables. Pocket types are not filtered here. AccountsTile is the call that passes a type list.
+      evidence: tested
+  returns:
+    - name: spendAccount.clearedBalance
+      type: Int
+      description: Cleared balance of the spend account, in cents. 12345 is $123.45.
+      evidence: tested
+    - name: spendAccount.displayName
+      type: String
+      description: The name the app shows. The example account is Checking.
+      evidence: tested
+    - name: subaccounts
+      type: "[Subaccount]"
+      description: Pockets on the account. This selection is a list, not a paged connection.
+      evidence: tested
+    - name: subaccounts.displayName
+      type: String
+      description: Pocket name. The CLI matches on this. Groceries is the example.
+      evidence: tested
+    - name: subaccounts.clearedBalance
+      type: Int
+      description: Cleared pocket balance, in cents.
+      evidence: tested
+    - name: subaccounts.subaccountType
+      type: SubaccountType
+      description: One of BILL, BILL_RESERVE, CREDIT, CREDIT_RESERVE, SAVINGS, SPENDING in the list this CLI asks AccountsTile for.
+      evidence: captured
+    - name: subaccounts.targetAmount
+      type: Int
+      description: Selected on the pocket. The CLI surfaces it as the pocket target, in cents. It is not the monthly plan amount. That lives on the allocation.
+      evidence: tested
+    - name: billReserve.totalReservedAmount
+      type: Int
+      description: Cents set aside on the spend account's bill reserve.
+      evidence: tested
+  example:
+    cli: crew pockets list --json
+    query: |
+      query AllAccounts {
+        currentUser {
+          spendAccount {
+            id
+            displayName
+            clearedBalance
+            subaccounts {
+              id
+              displayName
+              clearedBalance
+              subaccountType
+            }
+          }
+        }
+      }
+    response: |
+      {
+        "data": {
+          "currentUser": {
+            "spendAccount": {
+              "id": "example-checking",
+              "displayName": "Checking",
+              "clearedBalance": 20000,
+              "subaccounts": [
+                {
+                  "id": "example-groceries",
+                  "displayName": "Groceries",
+                  "clearedBalance": 5000,
+                  "subaccountType": "SPENDING"
+                }
+              ]
+            }
+          }
+        }
+      }
+  related:
+    - href: guides/read-balances/
+      title: Guide
+      body: Read balances without moving money.
+    - href: reference/operations/AccountsTile/
+      title: AccountsTile
+      body: The follow-up read that asks for bill pockets by type.
+    - href: concepts/money-and-dates/
+      title: Money and dates
+      body: Why these numbers are cents.
+
+AccountsTile:
+  summary: Loads one user's spend account and the pocket types you name. crew pockets list calls this so bill pockets show up.
+  arguments:
+    - name: id
+      type: ID!
+      required: "Yes"
+      description: User id, passed to node(id:). This CLI uses the signed-in user's id.
+      evidence: tested
+    - name: types
+      type: "[SubaccountType!]"
+      required: "Yes"
+      description: Pocket types to include. This CLI sends BILL, BILL_RESERVE, CREDIT, CREDIT_RESERVE, SAVINGS, and SPENDING.
+      evidence: tested
+  returns:
+    - name: subaccounts(types:)
+      type: "[Subaccount]"
+      description: Pockets of the requested types, with cleared balances.
+      evidence: tested
+    - name: transfersTo.total
+      type: Int
+      description: A connection count. The field on this selection is total, and this CLI asks for first 1 only to read that count.
+      evidence: captured
+  example:
+    cli: crew pockets list --json
+    query: |
+      query AccountsTile($id: ID!, $types: [SubaccountType!]) {
+        user: node(id: $id) {
+          ... on User {
+            spendAccount {
+              id
+              clearedBalance
+              subaccounts(types: $types) {
+                id
+                displayName
+                clearedBalance
+                subaccountType
+              }
+            }
+          }
+        }
+      }
+    variables: |
+      {
+        "id": "example-user",
+        "types": ["SPENDING", "BILL", "SAVINGS"]
+      }
+
+TransferScreen:
+  summary: Lists accounts and pockets you can transfer with. crew transfers destinations reads this.
+  example:
+    cli: crew transfers destinations --json
+    query: |
+      query TransferScreen {
+        currentUser {
+          family {
+            signerSpendAccount {
+              id
+              displayName
+              clearedBalance
+            }
+          }
+        }
+      }
+
+ActivityList:
+  summary: One page of cleared activity on an account. crew transactions list reads this.
+  guide: guides/list-transactions/
+  arguments:
+    - name: accountId
+      type: ID!
+      required: "Yes"
+      description: Account id passed to node(id:).
+      evidence: tested
+    - name: cursor
+      type: String
+      required: "No"
+      description: pageInfo.endCursor from the previous page. Omit it for the first page.
+      evidence: tested
+    - name: pageSize
+      type: Int
+      required: "No"
+      description: Passed as cashTransactions(first:). The document's default is 50. This CLI's --limit maps here.
+      evidence: tested
+    - name: searchFilters
+      type: CashTransactionFilter
+      required: "No"
+      description: Filter input. This repository does not list the filter's fields. A rename of a filter field is how community clients broke in September 2026. The before-and-after names are not in this repository.
+      evidence: unknown
+    - name: sort
+      type: CashTransactionSort
+      required: "No"
+      description: Sort enum. Values are not copied here.
+      evidence: captured
+  returns:
+    - name: cashTransactions.pageInfo.endCursor
+      type: String
+      description: Pass this as cursor for the next page.
+      evidence: tested
+    - name: cashTransactions.pageInfo.hasNextPage
+      type: Boolean
+      description: False on the last page.
+      evidence: tested
+    - name: edges.node
+      type: CashTransaction
+      description: One cleared transaction. Amounts on the selection are integer cents.
+      evidence: tested
+  example:
+    cli: crew transactions list --limit 20 --json
+    query: |
+      query ActivityList($accountId: ID!, $cursor: String, $pageSize: Int) {
+        account: node(id: $accountId) {
+          ... on Account {
+            cashTransactions(first: $pageSize, after: $cursor) {
+              pageInfo { hasNextPage endCursor }
+              edges { node { id } }
+            }
+          }
+        }
+      }
+    variables: |
+      { "accountId": "example-checking", "pageSize": 20 }
+
+ActivityDetail:
+  summary: One transaction, including whether it is already attached to a bill. The pay and unassign commands read this first.
+  arguments:
+    - name: activityId
+      type: ID!
+      required: "Yes"
+      description: Transaction id.
+      evidence: tested
+  example:
+    cli: crew transactions list --limit 20 --json
+    query: |
+      query ActivityDetail($activityId: ID!) {
+        node(id: $activityId) { id }
+      }
+    variables: |
+      { "activityId": "example-transaction" }
+
+UpdatePocketAllocation:
+  summary: Changes a pocket's monthly plan target. It does not move the money in the pocket.
+  guide: guides/edit-a-pocket-plan/
+  before:
+    - label: Auth
+      text: A finished login.
+      evidence: tested
+    - label: Side effects
+      text: The monthly target changes. The current cleared balance stays where it is. Confirmed live while this CLI was built. No amounts from that check are stored here.
+      evidence: tested
+    - label: Idempotency
+      text: No key is documented. Sending the same target again is a no-op in effect if the fields match, but that is not a published guarantee.
+      evidence: unknown
+    - label: Safe to retry
+      text: Read the plan first. This CLI merges your flags into the current allocation, so a retry of the same flags keeps the other fields.
+      evidence: tested
+  signature: |
+    mutation UpdatePocketAllocation($input: UpdateAllocationInput!) {
+      updateAllocation(input: $input) { result { id monthlyTargetAmount } }
+    }
+  arguments:
+    - name: input.allocationId
+      type: ID!
+      required: "Yes"
+      description: The allocation id, not the pocket id. crew plan list prints it.
+      evidence: tested
+    - name: input.monthlyTargetAmount
+      type: Int
+      required: "No"
+      description: Monthly target in cents. 12300 is $123.00. A live save accepted this field.
+      evidence: tested
+    - name: input.frequency
+      type: ScheduleFrequency
+      required: "No"
+      description: How often a contribution is planned. WEEKLY is the example this CLI documents.
+      evidence: tested
+    - name: input.frequencyInterval
+      type: Int
+      required: "No"
+      description: Step for the frequency. 1 means every period.
+      evidence: tested
+    - name: input.anchorDate
+      type: Date
+      required: "No"
+      description: YYYY-MM-DD. A live save accepted it.
+      evidence: tested
+    - name: input.endDate
+      type: Date
+      required: "No"
+      description: YYYY-MM-DD, or omitted to keep the current end.
+      evidence: tested
+    - name: input.doNotExceedTarget
+      type: Boolean
+      required: "No"
+      description: Cap flag. A live save accepted it.
+      evidence: tested
+    - name: input.nickname
+      type: String
+      required: "No"
+      description: Label on the allocation. A live save accepted it.
+      evidence: tested
+  returns:
+    - name: result.monthlyTargetAmount
+      type: Int
+      description: The monthly target after the save, in cents.
+      evidence: tested
+    - name: result.frequency
+      type: ScheduleFrequency
+      description: The frequency after the save.
+      evidence: tested
+  note: A weekly per-contribution amount is derived as monthly times 84 times interval, divided by 365.25, in cents. $123.00 a month, weekly, is $28.29. That derivation is what this CLI and the web UI use. It is not a separate argument.
+  example:
+    cli: |
+      crew plan set --pocket Groceries --monthly 123
+      crew plan set --pocket Groceries --monthly 123 --yes
+    query: |
+      mutation UpdatePocketAllocation($input: UpdateAllocationInput!) {
+        updateAllocation(input: $input) {
+          result {
+            id
+            nickname
+            monthlyTargetAmount
+            frequency
+            frequencyInterval
+            anchorDate
+            doNotExceedTarget
+          }
+        }
+      }
+    variables: |
+      {
+        "input": {
+          "allocationId": "example-allocation",
+          "anchorDate": "2026-01-15",
+          "frequency": "WEEKLY",
+          "frequencyInterval": 1,
+          "monthlyTargetAmount": 12300,
+          "doNotExceedTarget": true,
+          "nickname": "Groceries"
+        }
+      }
+    response: |
+      {
+        "data": {
+          "updateAllocation": {
+            "result": {
+              "id": "example-allocation",
+              "monthlyTargetAmount": 12300,
+              "frequency": "WEEKLY"
+            }
+          }
+        }
+      }
+  related:
+    - href: guides/edit-a-pocket-plan/
+      title: Guide
+      body: Change a monthly target without moving the balance.
+    - href: reference/operations/InitiateTransferRuth/
+      title: initiateTransfer
+      body: The call that moves the balance. A different command.
+
+CreatePocketAllocation:
+  summary: Creates the monthly plan for a pocket that does not have one. This CLI can send it. A live confirmation was not recorded.
+  guide: guides/edit-a-pocket-plan/
+  arguments:
+    - name: input.accountId
+      type: ID!
+      required: "Yes"
+      description: Spend account id.
+      evidence: captured
+    - name: input.targetSubaccountId
+      type: ID!
+      required: "Yes"
+      description: Pocket id the plan applies to.
+      evidence: captured
+    - name: input.monthlyTargetAmount
+      type: Int!
+      required: "Yes"
+      description: Monthly target in cents.
+      evidence: captured
+    - name: input.frequency
+      type: ScheduleFrequency
+      required: "Yes"
+      description: WEEKLY unless you pass another frequency.
+      evidence: captured
+    - name: input.frequencyInterval
+      type: Int
+      required: "Yes"
+      description: Defaults to 1 in this CLI.
+      evidence: captured
+    - name: input.anchorDate
+      type: Date!
+      required: "Yes"
+      description: YYYY-MM-DD.
+      evidence: captured
+    - name: input.doNotExceedTarget
+      type: Boolean
+      required: "No"
+      description: This CLI sends true unless you turn it off.
+      evidence: captured
+    - name: input.nickname
+      type: String
+      required: "No"
+      description: Optional label.
+      evidence: captured
+  example:
+    cli: |
+      crew plan create --pocket Groceries --monthly 123 --frequency weekly --anchor-date 2026-01-15
+    note: If a plan already exists, this CLI exits 4. Use plan set. Do not delete and recreate to change an amount.
+
+DeletePocketAllocation:
+  summary: Deletes one pocket-plan allocation. This CLI can send it. A live confirmation was not recorded. It does not move the pocket balance.
+  arguments:
+    - name: input.allocationId
+      type: ID!
+      required: "Yes"
+      description: Allocation id. The CLI also requires --confirm-name equal to the pocket name before --yes.
+      evidence: captured
+  example:
+    cli: |
+      crew plan delete --pocket Groceries --confirm-name Groceries
+
+ExistingPocketAllocation:
+  summary: Loads one allocation by id so plan set can merge your flags into the current row.
+  arguments:
+    - name: allocationId
+      type: ID!
+      required: "Yes"
+      description: Passed to node(id:).
+      evidence: tested
+  returns:
+    - name: monthlyTargetAmount
+      type: Int
+      description: Current monthly target, in cents.
+      evidence: tested
+    - name: frequency
+      type: ScheduleFrequency
+      description: Current frequency.
+      evidence: tested
+    - name: anchorDate
+      type: Date
+      description: YYYY-MM-DD.
+      evidence: tested
+  example:
+    cli: crew plan list --json
+    query: |
+      query ExistingPocketAllocation($allocationId: ID!) {
+        allocation: node(id: $allocationId) { id }
+      }
+
+PocketPlanScreen:
+  summary: Lists pocket-plan allocations on the bill reserve for a date. crew plan list reads this.
+  arguments:
+    - name: date
+      type: Date!
+      required: "Yes"
+      description: YYYY-MM-DD. This CLI sends today in the local zone.
+      evidence: tested
+  example:
+    cli: crew plan list --json
+
+AssignTransactionToBillPaymentByDate:
+  summary: Attaches one transaction to a single scheduled bill occurrence. Confirmed live. It does not move money, and it does consume that occurrence.
+  guide: guides/pay-a-bill-from-a-transaction/
+  before:
+    - label: Side effects
+      text: The occurrence on expectedDate is marked paid with this transaction. The scheduled occurrence is consumed.
+      evidence: tested
+    - label: Already assigned
+      text: If the transaction is already on this bill, this CLI no-ops. If it is on a different bill, the CLI exits 4 until you unassign it.
+      evidence: tested
+  arguments:
+    - name: input.billId
+      type: ID!
+      required: "Yes"
+      description: Bill id.
+      evidence: tested
+    - name: input.cashTransactionId
+      type: ID!
+      required: "Yes"
+      description: Transaction id.
+      evidence: tested
+    - name: input.expectedDate
+      type: Date!
+      required: "Yes"
+      description: The occurrence date, YYYY-MM-DD. Read the bill's next due date before you choose it.
+      evidence: tested
+    - name: date
+      type: Date!
+      required: "Yes"
+      description: Passed into payment status fields on the return selection. This CLI sends the same calendar day it uses elsewhere as "today".
+      evidence: tested
+  example:
+    cli: |
+      crew bills pay-occurrence --bill 'Electric Co' --transaction example-transaction --date 2026-12-18
+    query: |
+      mutation AssignTransactionToBillPaymentByDate($input: AssignTransactionToBillPaymentByDateInput!, $date: Date!) {
+        assignTransactionToBillPaymentByDate(input: $input) {
+          result { id expectedDate actualAmount }
+        }
+      }
+    variables: |
+      {
+        "input": {
+          "billId": "example-bill",
+          "cashTransactionId": "example-transaction",
+          "expectedDate": "2026-12-18"
+        },
+        "date": "2026-12-05"
+      }
+  related:
+    - href: reference/operations/CreateUnscheduledBillPayment/
+      title: createUnscheduledBillPayment
+      body: An extra payment. It does not consume the scheduled occurrence.
+    - href: guides/pay-a-bill-from-a-transaction/
+      title: Guide
+      body: Pick the occurrence date from the bill, then attach the transaction.
+
+CreateUnscheduledBillPayment:
+  summary: Attaches a transaction as an extra bill payment. It does not consume the scheduled occurrence, and it does not move money.
+  guide: guides/pay-a-bill-from-a-transaction/
+  arguments:
+    - name: input.billId
+      type: ID!
+      required: "Yes"
+      description: Bill id.
+      evidence: tested
+    - name: input.cashTransactionId
+      type: ID!
+      required: "Yes"
+      description: Transaction id.
+      evidence: tested
+    - name: date
+      type: Date!
+      required: "Yes"
+      description: Used by status fields on the return selection.
+      evidence: tested
+  example:
+    cli: |
+      crew bills pay-extra --bill 'Electric Co' --transaction example-transaction
+  related:
+    - href: reference/operations/AssignTransactionToBillPaymentByDate/
+      title: assignTransactionToBillPaymentByDate
+      body: Pays one scheduled occurrence instead of adding an extra payment.
+
+UnassignTransactionFromBill:
+  summary: Detaches a transaction from its bill. This CLI can send it. A live confirmation was not recorded.
+  arguments:
+    - name: input.cashTransactionId
+      type: ID!
+      required: "Yes"
+      description: Transaction id. If it is not on a bill, this CLI no-ops.
+      evidence: captured
+  example:
+    cli: |
+      crew bills unassign --transaction example-transaction
+
+UpdateBill:
+  summary: Merges the fields you pass into the current bill. This CLI can send it. A live confirmation was not recorded. Omitted fields are kept.
+  arguments:
+    - name: input.billId
+      type: ID!
+      required: "Yes"
+      description: Bill id.
+      evidence: captured
+    - name: input.amount
+      type: Int
+      required: "No"
+      description: Bill amount in cents. The CLI flag is dollars.
+      evidence: captured
+    - name: input.name
+      type: String
+      required: "No"
+      description: New bill name.
+      evidence: captured
+    - name: input.anchorDate
+      type: Date
+      required: "No"
+      description: YYYY-MM-DD.
+      evidence: captured
+    - name: input.frequency
+      type: ScheduleFrequency
+      required: "No"
+      description: Schedule frequency.
+      evidence: captured
+    - name: input.frequencyInterval
+      type: Int
+      required: "No"
+      description: Schedule step.
+      evidence: captured
+    - name: input.autoAdjustAmount
+      type: Boolean
+      required: "No"
+      description: Whether the amount may adjust.
+      evidence: captured
+    - name: input.reassignmentRule
+      type: object
+      required: "No"
+      description: Match rule. This CLI merges match, minAmount, and maxAmount into the current rule. minAmount and maxAmount are cents.
+      evidence: captured
+  example:
+    cli: |
+      crew bills update --bill 'Electric Co' --amount 123.45
+
+ArchiveBill:
+  summary: Archives a bill by calling deleteBill. This CLI has used it. It is not reversible from this CLI. undeleteBill exists in the published docs and is not wired here.
+  before:
+    - label: Side effects
+      text: The bill leaves the active list. This CLI will not undelete it.
+      evidence: tested
+    - label: Name match
+      text: Delete by exact name, or by id. A substring is not enough.
+      evidence: tested
+  arguments:
+    - name: input.billId
+      type: ID!
+      required: "Yes"
+      description: Bill id. The operation name in the web app is ArchiveBill. The root field is deleteBill.
+      evidence: tested
+  example:
+    cli: |
+      crew bills delete --bill 'Electric Co'
+
+BillDetailsScreen:
+  summary: Loads one bill, its schedule, and its match rule. bills update reads this before merging a rule.
+  arguments:
+    - name: billId
+      type: ID!
+      required: "Yes"
+      description: Passed to node(id:).
+      evidence: tested
+    - name: date
+      type: Date!
+      required: "Yes"
+      description: YYYY-MM-DD. Payment status fields on the selection take this date.
+      evidence: tested
+  returns:
+    - name: name
+      type: String
+      description: Bill name. Electric Co is the example.
+      evidence: tested
+    - name: amount
+      type: Int
+      description: Bill amount in cents.
+      evidence: tested
+    - name: reservedAmount
+      type: Int
+      description: Cents set aside for the bill.
+      evidence: tested
+    - name: firstUpcomingPayment.expectedDate
+      type: Date
+      description: Next occurrence, YYYY-MM-DD. Read this before pay-occurrence.
+      evidence: tested
+  example:
+    cli: crew bills list --json
+    query: |
+      query BillDetailsScreen($billId: ID!, $date: Date!) {
+        bill: node(id: $billId) {
+          ... on Bill { id name amount reservedAmount }
+        }
+      }
+
+AutopilotPlanOverview:
+  summary: Bills, reserve, and plan fields for one date. crew bills list and parts of autopilot and income read this.
+  arguments:
+    - name: date
+      type: Date!
+      required: "Yes"
+      description: YYYY-MM-DD.
+      evidence: tested
+  example:
+    cli: crew bills list --json
+
+ReserveBalanceOverviewTile:
+  summary: A short read of bill-reserve totals. crew autopilot status uses it, with the projection screen, to guess whether bills look short.
+  note: The "not enough for your bills" line in this CLI is a heuristic. Crew does not publish the exact banner rule.
+  example:
+    cli: crew autopilot status --json
+
+AutopilotReserveProjectionScreen:
+  summary: Projection fields for the bill reserve. crew autopilot status reads this alongside the reserve tile.
+  example:
+    cli: crew autopilot status --json
+
+BudgetIncomeScreen:
+  summary: Income plans, plus earliestUpcomingFundingDate. That date field was not a published root query. crew income list is read-only.
+  arguments:
+    - name: (none)
+      type: ""
+      required: "No"
+      description: This document takes no variables. It selects earliestUpcomingFundingDate and currentUser.
+      evidence: tested
+  example:
+    cli: crew income list --json
+  related:
+    - href: reference/operations/PaycheckFundingPlanDetails/
+      title: PaycheckFundingPlanDetails
+      body: One funding plan, loaded with node(id:).
+
+PaycheckFundingPlanDetails:
+  summary: One paycheck funding plan by id. crew income list reads this. This CLI does not create, edit, or delete funding plans.
+  arguments:
+    - name: id
+      type: ID!
+      required: "Yes"
+      description: Funding plan id, passed to node(id:).
+      evidence: tested
+  example:
+    cli: crew income list --json

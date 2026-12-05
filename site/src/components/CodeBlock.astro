@@ -1,0 +1,21 @@
+---
+import { highlight } from "../lib/highlight";
+interface Props {
+  title: string;
+  code: string;
+}
+const { title, code } = Astro.props;
+const lines = highlight(code);
+---
+<div class="crew-code">
+  <div class="crew-code__head">
+    <span class="crew-code__title">{title}</span>
+    <button type="button" class="crew-code__copy" data-copy>Copy</button>
+  </div>
+  <pre class="crew-code__pre"><code>{lines.map((line) => (
+    <>
+      {line.map((tok) => (tok.cls ? <span class={tok.cls}>{tok.text}</span> : tok.text))}
+      {"\n"}
+    </>
+  ))}</code></pre>
+</div>

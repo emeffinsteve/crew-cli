@@ -2,6 +2,8 @@
 
 Unofficial command-line client for the [Crew](https://www.trycrew.com) banking API. Maintained by Steve Taylor, for people and for coding agents, until Crew ships an official client that does the same jobs.
 
+Docs: [https://emeffinsteve.github.io/crew-cli/](https://emeffinsteve.github.io/crew-cli/). The portal is unofficial, same as this CLI. It is not Crew's documentation.
+
 **This project is not affiliated with, endorsed by, or sponsored by Crew or Bangor Savings Bank.** "Crew" is their trademark. The API is theirs. This tool is a separate client that talks to the published individual endpoint and to a few operations the Crew web app already calls.
 
 **The license is source-available. It is not open source.** You may use, copy, modify, and fork it for personal, non-commercial use. You may not sell it or bundle it inside another product without written permission. Crew (the company) has an additional permission to adopt the project. Details are in [LICENSE](LICENSE). There is no warranty. You use it at your own risk, on your own account.
@@ -146,7 +148,7 @@ crew transactions  list
 crew transfers     destinations, create
 ```
 
-Every resource and every verb has `--help` with examples. The longer reference is [docs/commands.md](docs/commands.md). Which API calls are documented by Crew, which were found in the web app, and which this project has actually run, is [docs/api-operations.md](docs/api-operations.md).
+Every resource and every verb has `--help` with examples. The longer reference is [docs/commands.md](docs/commands.md). Which API calls are documented by Crew, which were found in the web app, and which this project has actually run, is [docs/api-operations.md](docs/api-operations.md). The same material, with one page per operation, is the [docs portal](https://emeffinsteve.github.io/crew-cli/).
 
 ## For agents
 

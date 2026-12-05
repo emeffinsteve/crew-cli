@@ -1,0 +1,77 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import CodeSample from "../components/CodeSample.astro";
+import PageFoot from "../components/PageFoot.astro";
+import Prov from "../components/Prov.astro";
+import { counts } from "../lib/catalog";
+import { url } from "../lib/paths";
+import { getCollection } from "astro:content";
+
+const c = counts();
+const changes = (await getCollection("changelog")).sort((a, b) => b.data.date.localeCompare(a.data.date) || a.data.order - b.data.order).slice(0, 3);
+const md = url("index.md");
+---
+<DocsLayout
+  title="You want your balances in a script"
+  description="Unofficial docs for Crew's GraphQL API, maintained next to crew-cli. Each fact says whether it is official, tested, captured, inferred, or unknown."
+  section="start"
+  current="home"
+  wide={true}
+  markdownHref={md}
+  kind="Guide"
+  evidence="Tested"
+>
+  <div class="p-two" style="align-items:center">
+    <div class="p-col">
+      <p class="crew-eyebrow">Unofficial docs for Crew's GraphQL API</p>
+      <h1 class="crew-headline crew-headline--display">You want your balances in a script. Here's the shortest path.</h1>
+      <p style="font-size:var(--text-lg)">These pages cover what Crew documents, what its web app calls without documenting, and what nobody outside Crew can know. Each fact says which.</p>
+      <p>Reading is safe. Writes move real money. Those pages say so at the top.</p>
+      <a class="crew-input" href={url("search/")} style="display:flex;justify-content:space-between;align-items:center;max-width:28rem;min-height:3rem;color:var(--color-text-muted)"><span>Search guides, operations, types, and errors</span><span class="p-kbd p-hide-m">⌘K</span></a>
+    </div>
+    <div class="p-col">
+      <p class="p-label" style="margin:0">Your first call</p>
+      <CodeSample
+        query={`query CurrentUser {\n  currentUser {\n    id\n  }\n}`}
+        cli={`crew auth status --check`}
+        response={`{\n  "data": {\n    "currentUser": { "id": "example-user" }\n  }\n}`}
+      />
+      <p class="p-caption">You need a token first. <a href={url("start/")}>The quickstart gets you one in four requests →</a></p>
+    </div>
+  </div>
+
+  <h2 class="p-label" style="margin-top:var(--space-12)">Where are you starting from?</h2>
+  <div class="p-grid3">
+    <a class="crew-card crew-card--link" href={url("start/")}><p class="crew-card__title">Read my data</p><p class="crew-card__body">Balances, pockets, bills, and transactions. Read-only calls can't change a balance.</p><span class="p-arrow">Start with the quickstart →</span></a>
+    <a class="crew-card crew-card--link" href={url("guides/move-money/")}><p class="crew-card__title">Move money</p><p class="crew-card__body">Transfers take effect right away and have no undo in this CLI. Read the guide before the first one.</p><span class="p-arrow">Move money between pockets →</span></a>
+    <a class="crew-card crew-card--link" href={url("llms.txt")}><p class="crew-card__title">Build an agent</p><p class="crew-card__body">Every page has a Markdown twin. Money-moving calls are labeled in the page data.</p><span class="p-arrow">Open llms.txt →</span></a>
+  </div>
+
+  <h2 class="p-label" style="margin-top:var(--space-12)">What's solid and what isn't</h2>
+  <div class="crew-table-wrap">
+    <table class="crew-table p-args">
+      <thead><tr><th>Label</th><th>What it means</th><th>What carries it today</th></tr></thead>
+      <tbody>
+        <tr><td><Prov kind="official" /></td><td class="p-full">In Crew's reference on the December 4, 2026 snapshot.</td><td class="p-full">That snapshot lists 97 operations (2 queries, 95 mutations, 10 deprecated). This index marks {c.published} operations as using a published root field.</td></tr>
+        <tr><td><Prov kind="tested" date="Dec 5, 2026" /></td><td class="p-full">This CLI ran it, or a live save was confirmed while the CLI was built.</td><td class="p-full">{c.tested} calls, including the reads, initiateTransfer, deleteBill, createUnscheduledBillPayment, and two confirmed writes.</td></tr>
+        <tr><td><Prov kind="captured" /></td><td class="p-full">Name, variables, and root field copied from the web app. Not run by us.</td><td class="p-full">{c.captured} operations whose root field was not in the published list, plus captured documents this CLI sends.</td></tr>
+        <tr><td><Prov kind="inferred" /></td><td class="p-full">Meaning read from the name, the screen, or another client.</td><td class="p-full">Field notes that say so. Crew's own docs describe almost no arguments.</td></tr>
+        <tr><td><Prov kind="unknown" /></td><td class="p-full">Only Crew can say. We give a safe default instead of a guess.</td><td class="p-full">Rate limits, token lifetime, idempotency, the full error list, versioning, CORS.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><a href={url("knowledge/")}>See what we don't know, and what to do about it →</a></p>
+
+  <h2 class="p-label" style="margin-top:var(--space-12)">Latest changes</h2>
+  <div>
+    {changes.map((entry) => (
+      <a class="p-result" href={url("changelog/")}>
+        <span class="p-meta"><span class={`crew-badge crew-badge--${entry.data.chip_variant}`}>{entry.data.chip}</span><span class="p-muted">{entry.data.date_label}</span></span>
+        <span class="p-result__t">{entry.data.title}</span>
+        <span style="color:var(--color-text-secondary)">{entry.data.summary}</span>
+      </a>
+    ))}
+  </div>
+  <p><a href={url("changelog/")}>Read the changelog and drift log →</a></p>
+  <PageFoot source="Crew's docs snapshot, the web app operation index, and live notes in this repository" editHref="https://github.com/emeffinsteve/crew-cli/blob/main/site/src/pages/index.astro" markdownHref={md} />
+</DocsLayout>

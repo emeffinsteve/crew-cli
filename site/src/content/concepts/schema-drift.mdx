@@ -1,0 +1,32 @@
+---
+title: The schema moves without a version
+summary: Crew publishes no version header and no changelog. This site's snapshot date is December 5, 2026, against a docs list fetched December 4.
+kicker: Concept · 3 min read
+evidence: inferred
+last_verified: "2026-12-05"
+order: 70
+toc:
+  - { id: lag, label: Docs lag the app }
+  - { id: break, label: What already broke }
+  - { id: practice, label: In practice }
+---
+
+There is no `Crew-Version` header in anything this CLI sends, and no deprecation calendar in this repository. A field can be renamed between the docs and the app you are calling.
+
+## Docs lag the app
+
+The published snapshot recorded here lists two root queries, `currentUser` and `cashDepositLocations`, and 95 mutations, 10 of them deprecated. The web app index in this repository has 140 operations, plus a handful of documents this CLI sends that were not in that 140. Introspection is disabled, so we cannot ask the server for the difference.
+
+The schema file on the downloads page is reconstructed from those names and from `src/crewcli/queries.py`. It will be wrong in places. The header on the file says so.
+
+## What already broke
+
+Community clients broke in September 2026 over a transaction filter rename. This repository does not contain the before-and-after field names, so this site does not print a diff and call it a fact. The symptom to watch for is a GraphQL error that says "Did you mean".
+
+Crew's docs name `assignTransactionToBillPaymentByDate` as the replacement for a deprecated assign-by-transaction mutation, and that replacement was not in the published mutation list. It is in the web app, and this CLI has run it.
+
+## In practice
+
+- Treat a new error on a call that used to work as drift, not as your bug, until you have read the message.
+- Open an issue with the redacted message. Do not paste a token.
+- Pages show the snapshot they were checked against. A page that has not been re-checked in 90 days grows a "Not re-checked recently" chip. That chip is about our docs, not about Crew.

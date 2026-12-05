@@ -1,0 +1,177 @@
+---
+import "../styles/global.css";
+import DocsNav, { type NavGroup } from "../components/DocsNav.astro";
+import SiteFoot from "../components/SiteFoot.astro";
+import { REPO, SNAPSHOT, url } from "../lib/paths";
+import { operationsByDomain } from "../lib/catalog";
+import { getCollection } from "astro:content";
+
+interface TocItem {
+  id: string;
+  label: string;
+}
+interface Props {
+  title: string;
+  description: string;
+  section: "start" | "guides" | "concepts" | "reference" | "tools" | "changelog" | "project";
+  current: string;
+  wide?: boolean;
+  solo?: boolean;
+  toc?: TocItem[];
+  markdownHref: string;
+  kind?: string;
+  evidence?: string;
+  money?: boolean;
+}
+const { title, description, section, current, wide = false, solo = false, toc = [], markdownHref, kind = "Page", evidence = "", money = false } = Astro.props;
+
+const guides = (await getCollection("guides")).sort((a, b) => a.data.order - b.data.order);
+const concepts = (await getCollection("concepts")).sort((a, b) => a.data.order - b.data.order);
+const ops = operationsByDomain();
+const groups: NavGroup[] = [
+  {
+    title: "Start",
+    items: [
+      { id: "home", label: "Overview", href: "" },
+      { id: "quickstart", label: "Quickstart", href: "start/" },
+    ],
+  },
+  {
+    title: "Guides",
+    items: [
+      { id: "guides", label: "All guides", href: "guides/" },
+      ...guides.map((entry) => ({ id: entry.id, label: entry.data.title, href: `guides/${entry.id}/` })),
+    ],
+  },
+  {
+    title: "Concepts",
+    items: [
+      { id: "concepts", label: "All concepts", href: "concepts/" },
+      ...concepts.map((entry) => ({ id: entry.id, label: entry.data.title, href: `concepts/${entry.id}/` })),
+    ],
+  },
+  {
+    title: "Reference",
+    items: [
+      { id: "reference", label: "All operations", href: "reference/" },
+      { id: "auth", label: "Authentication", href: "reference/auth/" },
+      { id: "errors", label: "Errors", href: "reference/errors/" },
+      { id: "limits", label: "Limits", href: "reference/limits/" },
+      { id: "deprecations", label: "Deprecations", href: "reference/deprecations/" },
+      { id: "types", label: "Types", href: "reference/types/" },
+      { id: "glossary", label: "Glossary", href: "reference/glossary/" },
+    ],
+    sections: ops.map((group) => ({
+      title: group.domain,
+      items: group.ops.map((op) => ({
+        id: op.name,
+        label: op.title,
+        href: op.href,
+        kind: op.kind === "mutation" ? "M" : "Q",
+      })),
+    })),
+  },
+  {
+    title: "Tools",
+    items: [
+      { id: "explorer", label: "Explorer", href: "tools/explorer/" },
+      { id: "crew-cli", label: "crew-cli", href: "tools/crew-cli/" },
+      { id: "agent-kit", label: "Agent kit", href: "tools/agent-kit/" },
+      { id: "downloads", label: "Downloads", href: "tools/downloads/" },
+    ],
+  },
+  {
+    title: "Project",
+    items: [
+      { id: "knowledge", label: "What we know and don't", href: "knowledge/" },
+      { id: "changelog", label: "Changelog and drift log", href: "changelog/" },
+      { id: "integrators", label: "Integrators", href: "integrators/" },
+      { id: "community", label: "Community", href: "community/" },
+    ],
+  },
+];
+const sectionCurrent: Record<string, string | undefined> = {
+  start: section === "start" ? "page" : undefined,
+  guides: section === "guides" ? "page" : undefined,
+  concepts: section === "concepts" ? "page" : undefined,
+  reference: section === "reference" ? "page" : undefined,
+  tools: section === "tools" ? "page" : undefined,
+  changelog: section === "changelog" ? "page" : undefined,
+};
+const shell = solo ? "p-shell p-shell--solo" : wide || !toc.length ? "p-shell p-shell--wide" : "p-shell";
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title} · Crew API docs (unofficial)</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonical} />
+  <link rel="icon" href={url("favicon.svg")} type="image/svg+xml" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content="article" />
+</head>
+<body data-base={import.meta.env.BASE_URL}>
+  <a class="p-skip" href="#main" id="top">Skip to content</a>
+  <div class="p-strip">Unofficial community docs. Not written or endorsed by Crew or Bangor Savings Bank. <span class="p-hide-m">Every fact carries an evidence label. Snapshot {SNAPSHOT}.</span></div>
+  <header class="p-top">
+    <div class="p-top__bar">
+      <button type="button" class="crew-iconbtn crew-iconbtn--ghost p-tap p-only-m" id="open-menu" aria-label="Open menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16"></path><path d="M4 18h16"></path><path d="M4 6h16"></path></svg>
+      </button>
+      <a class="p-wm" href={url("")}>Crew API docs <span class="crew-badge crew-badge--outline">Unofficial</span></a>
+      <nav class="p-topnav p-hide-m" aria-label="Sections">
+        <a href={url("start/")} aria-current={sectionCurrent.start}>Start</a>
+        <a href={url("guides/")} aria-current={sectionCurrent.guides}>Guides</a>
+        <a href={url("concepts/")} aria-current={sectionCurrent.concepts}>Concepts</a>
+        <a href={url("reference/")} aria-current={sectionCurrent.reference}>Reference</a>
+        <a href={url("tools/explorer/")} aria-current={sectionCurrent.tools}>Explorer</a>
+        <a href={url("changelog/")} aria-current={sectionCurrent.changelog}>Changelog</a>
+      </nav>
+      <a class="crew-input p-searchbtn p-hide-m" href={url("search/")} aria-label="Search docs"><span>Search docs</span><span class="p-kbd">⌘K</span></a>
+      <button type="button" class="crew-btn crew-btn--secondary crew-btn--sm p-hide-m" data-copy-md={markdownHref}><span class="crew-btn__fill" aria-hidden="true"></span><span class="crew-btn__label">Copy as Markdown</span></button>
+      <a class="p-hide-m" href={url("llms.txt")} style="font-family:var(--font-mono);font-size:var(--text-sm);font-weight:500">llms.txt</a>
+      <a class="p-hide-m" href={REPO} style="color:var(--color-text);font-weight:var(--weight-semibold);opacity:.7">GitHub</a>
+      <a class="crew-iconbtn crew-iconbtn--ghost p-tap p-only-m" href={url("search/")} aria-label="Search docs">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.34-4.34"></path></svg>
+      </a>
+    </div>
+  </header>
+  <div class="p-drawer" id="drawer" role="dialog" aria-label="Menu" hidden>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-4)">
+      <a class="p-wm" href={url("")}>Crew API docs <span class="crew-badge crew-badge--outline">Unofficial</span></a>
+      <button type="button" class="crew-iconbtn crew-iconbtn--ghost p-tap" id="close-menu" aria-label="Close menu">
+        <svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+      </button>
+    </div>
+    <DocsNav groups={groups} current={current} />
+  </div>
+  <div class={shell}>
+    {!solo && <aside class="p-side"><DocsNav groups={groups} current={current} /></aside>}
+    <main id="main" class="p-main" data-pagefind-body>
+      <span class="p-sr" data-pagefind-filter={`kind:${kind}`}></span>
+      {evidence && <span class="p-sr" data-pagefind-filter={`evidence:${evidence}`}></span>}
+      <span class="p-sr" data-pagefind-filter={`money:${money ? "yes" : "no"}`}></span>
+      <span class="p-sr" data-pagefind-weight="5">{title}</span>
+      <slot />
+    </main>
+    {toc.length > 0 && !solo && (
+      <aside class="p-rail">
+        <p class="p-railhead">On this page</p>
+        {toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
+        <hr />
+        <span class="p-muted">Last verified Dec 5, 2026</span>
+        <a href="https://github.com/emeffinsteve/crew-cli/issues/new?template=bug_report.yml">Report drift</a>
+        <a href={markdownHref}>Markdown</a>
+      </aside>
+    )}
+  </div>
+  <SiteFoot />
+  <script>
+    import "../scripts/portal.ts";
+  </script>
+</body>
+</html>

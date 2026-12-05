@@ -1,0 +1,44 @@
+---
+title: Use this API with an agent
+summary: An agent should read before it writes, dry-run every mutation, and stop when a transfer's outcome is unknown.
+kicker: Guide · 5 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 90
+toc:
+  - { id: files, label: Which files to give it }
+  - { id: rules, label: Rules that keep money put }
+  - { id: output, label: How to read the CLI }
+---
+
+import Callout from "../../components/Callout.astro";
+
+An agent can move money with one command if you let it. Point it at the files below, and tell it that `--yes` is the only thing that sends a write.
+
+## Which files to give it
+
+- This site's `llms.txt`, then the guide it needs.
+- `AGENTS.md` in the crew-cli repo. It is the operating guide.
+- A skill under `skills/` when the task is balances, bills, a transfer, or a pocket plan.
+- `--json` on every read. Ignore the decorative table.
+
+Every page here has a Markdown twin at the same path plus `.md`. Money-moving pages say so in the first screen and in the page's JSON-LD.
+
+## Rules that keep money put
+
+1. `crew auth status` first. Exit 3 means stop and tell the person to run `crew login`. Do not ask them to paste a token or a one-time code.
+2. Read the pockets, the bill, or the plan before you name an id.
+3. Run the write once with no `--yes`. Show the dollars, the source, and the destination.
+4. Pass `--yes` only after the person has agreed to that amount and those endpoints.
+5. On exit 1 or exit 4 for a transfer, do not retry and do not add `--force`. Read `crew transactions list --limit 10`.
+6. Do not log `session.json`, the bearer token, or an OTP.
+
+## How to read the CLI
+
+Exit 0 can be a no-op. Check `noop` in the JSON. Exit 2 is usage: fix the arguments from the hint. Exit 3 is auth. Exit 4 is a safeguard.
+
+Amounts in JSON are cents. Flags take dollars. Do not divide twice.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/guides/safe-writes-checklist/">The one-page checklist →</a>
+</Callout>

@@ -1,0 +1,14 @@
+:root{
+--shadow-popover:0 18px 44px #00000038;--shadow-drawer:0 14px 30px #0000001a;
+--border-width:1px;--border-default:1px solid var(--color-border);
+--focus-ring:.125rem solid var(--color-focus);--focus-offset:.125rem;
+--ease-rise:cubic-bezier(.165,.84,.44,1); /* @kind other */
+--ease-hover:cubic-bezier(.25,.46,.45,.94); /* @kind other */
+--duration-fast:.15s; /* @kind other */
+--duration-hover:.2s; /* @kind other */
+--duration-press:.4s; /* @kind other */
+--duration-rise:.8s; /* @kind other */
+--duration-image-reveal:1.2s; /* @kind other */
+--duration-image-subtle:1s; /* @kind other */
+--blur-drawer:3px;
+}

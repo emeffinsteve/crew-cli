@@ -1,0 +1,83 @@
+---
+title: Read balances by pocket
+summary: crew pockets list is the short path. Balances come back as integer cents, and the call does not move money.
+kicker: Guide · 4 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 10
+toc:
+  - { id: before, label: Before you start }
+  - { id: list, label: "1. List pockets" }
+  - { id: notice, label: What to notice }
+  - { id: fails, label: If it fails }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+You want the number in each pocket. `crew pockets list` reads `currentUser` and prints cleared balances. It cannot change them.
+
+## Before you start
+
+- A finished `crew login`. `crew auth status` should not say you are logged out.
+- Add `--json` when a script needs to parse the result. Amounts in that JSON are cents.
+
+## List pockets
+
+<ol class="p-steps">
+<li>
+<h3 id="list">List pockets</h3>
+<p>The command sends <code>AllAccounts</code>, then <code>AccountsTile</code> so bill pockets are included. Match a pocket by <code>displayName</code>. The balance field is <code>clearedBalance</code>.</p>
+<CodeSample
+  cli={`crew pockets list --json`}
+  query={`query AllAccounts {
+  currentUser {
+    spendAccount {
+      id
+      displayName
+      clearedBalance
+      subaccounts {
+        id
+        displayName
+        clearedBalance
+        subaccountType
+      }
+    }
+  }
+}`}
+  response={`{
+  "data": {
+    "currentUser": {
+      "spendAccount": {
+        "id": "example-checking",
+        "displayName": "Checking",
+        "clearedBalance": 20000,
+        "subaccounts": [
+          {
+            "id": "example-groceries",
+            "displayName": "Groceries",
+            "clearedBalance": 5000,
+            "subaccountType": "SPENDING"
+          }
+        ]
+      }
+    }
+  }
+}`}
+/>
+</li>
+</ol>
+
+## What to notice
+
+- `20000` is $200.00. `5000` is $50.00. Divide by 100 when you show a person a dollar amount.
+- The schema says subaccount. The app says pocket. They are the same object.
+- The token in the response header may be new. This CLI saves it before it reads the body.
+
+## If it fails
+
+HTTP 401 means the token is dead. Run `crew login` again. A read is safe to retry after that.
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/guides/move-money/">Move money only after you have these ids →</a>
+</Callout>

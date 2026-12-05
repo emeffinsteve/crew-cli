@@ -1,0 +1,147 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { url } from "../lib/paths";
+const md = url("search.md");
+---
+<DocsLayout title="Search" description="Search guides, operations, types, and errors in the browser." section="start" current="search" solo markdownHref={md} kind="Search">
+  <label class="crew-field">
+    <span class="p-sr">Search docs</span>
+    <input class="crew-input" id="q" type="search" placeholder="Search guides, operations, types, and errors" autofocus />
+  </label>
+  <div class="p-chips" id="filters" role="group" aria-label="Filter results"></div>
+  <p class="p-caption" id="synonyms"></p>
+  <div id="results"></div>
+  <div class="crew-callout" id="empty" hidden role="note">
+    <span class="crew-callout__label">Didn't find it?</span>
+    <div class="crew-callout__body">It may be something only Crew knows. Check <a href={url("knowledge/")}>what we don't know</a>, or <a href="https://github.com/emeffinsteve/crew-cli/issues/new?template=bug_report.yml">ask on GitHub</a>.</div>
+  </div>
+  <p class="p-caption p-hide-m"><span class="p-kbd">↑</span> <span class="p-kbd">↓</span> to move, <span class="p-kbd">Enter</span> to open, <span class="p-kbd">Esc</span> to close. Search runs in your browser.</p>
+</DocsLayout>
+<script>
+  const base = document.body.dataset.base || "/";
+  const input = document.getElementById("q");
+  const results = document.getElementById("results");
+  const empty = document.getElementById("empty");
+  const filtersEl = document.getElementById("filters");
+  const synonyms = document.getElementById("synonyms");
+  const groups = ["All", "Guide", "Operation", "Concept", "Error", "Type", "Changelog"];
+  let active = "All";
+  let rows = [];
+  let pagefind;
+  const pairs = [
+    ["pocket", "subaccount"],
+    ["subaccount", "pocket"],
+    ["allocation", "plan"],
+    ["plan", "allocation"],
+    ["paycheck", "income"],
+    ["otp", "code"],
+    ["2fa", "otp"],
+  ];
+
+  function expand(q) {
+    const split = q.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
+    const extra = [];
+    for (const [from, to] of pairs) {
+      if (split.toLowerCase().includes(from)) extra.push(to);
+    }
+    return { split, extra };
+  }
+
+  function mark(text, q) {
+    const safe = text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    const words = q.split(/\s+/).filter((w) => w.length > 2);
+    if (!words.length) return safe;
+    const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")).join("|")})`, "ig");
+    return safe.replace(re, "<mark>$1</mark>");
+  }
+
+  function drawFilters(counts) {
+    filtersEl.innerHTML = "";
+    for (const name of groups) {
+      const n = name === "All" ? rows.length : counts[name] || 0;
+      if (name !== "All" && !n) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "crew-badge" + (active === name ? " crew-badge--primary" : "");
+      b.style.height = "2rem";
+      b.textContent = `${name} ${n}`;
+      b.addEventListener("click", () => { active = name; draw(); });
+      filtersEl.appendChild(b);
+    }
+  }
+
+  function draw() {
+    const q = input.value.trim();
+    const shown = rows.filter((row) => active === "All" || row.kind === active);
+    const counts = {};
+    rows.forEach((row) => { counts[row.kind] = (counts[row.kind] || 0) + 1; });
+    drawFilters(counts);
+    results.innerHTML = "";
+    empty.hidden = shown.length > 0 || !q;
+    const byKind = new Map();
+    shown.forEach((row) => {
+      if (!byKind.has(row.kind)) byKind.set(row.kind, []);
+      byKind.get(row.kind).push(row);
+    });
+    for (const [kind, list] of byKind) {
+      const h = document.createElement("h2");
+      h.className = "p-label";
+      h.textContent = kind === "Operation" ? "Operations" : kind + "s";
+      results.appendChild(h);
+      for (const row of list) {
+        const a = document.createElement("a");
+        a.className = "p-result";
+        a.href = row.url;
+        a.innerHTML = `<span class="p-meta"><span class="crew-badge">${kind}</span></span><span class="p-result__t"></span><span style="color:var(--color-text-secondary)"></span>`;
+        a.querySelector(".p-result__t").innerHTML = mark(row.title, q);
+        a.lastElementChild.innerHTML = mark(row.excerpt, q);
+        results.appendChild(a);
+      }
+    }
+  }
+
+  async function run() {
+    const q = input.value.trim();
+    const url = new URL(location.href);
+    if (q) url.searchParams.set("q", q); else url.searchParams.delete("q");
+    history.replaceState(null, "", url);
+    if (!q) { rows = []; draw(); return; }
+    if (!pagefind) {
+      pagefind = await import(`${base}pagefind/pagefind.js`);
+    }
+    const { split, extra } = expand(q);
+    synonyms.textContent = extra.length ? `Also trying ${extra.join(", ")}.` : "";
+    const searches = await Promise.all([pagefind.search(split), ...extra.map((term) => pagefind.search(term))]);
+    const seen = new Set();
+    rows = [];
+    for (const search of searches) {
+      for (const result of search.results.slice(0, 20)) {
+        const data = await result.data();
+        if (seen.has(data.url)) continue;
+        seen.add(data.url);
+        const filters = data.filters || {};
+        const kind = (filters.kind && filters.kind[0]) || "Page";
+        let href = data.url;
+        if (href.startsWith("/") && !href.startsWith(base)) href = base.replace(/\/$/, "") + href;
+        rows.push({
+          url: href,
+          title: data.meta?.title || data.url,
+          excerpt: (data.excerpt || "").replace(/<[^>]+>/g, ""),
+          kind,
+        });
+      }
+    }
+    const exact = q.replace(/\s+/g, "").toLowerCase();
+    rows.sort((a, b) => {
+      const ae = a.title.replace(/\s+/g, "").toLowerCase() === exact ? 0 : 1;
+      const be = b.title.replace(/\s+/g, "").toLowerCase() === exact ? 0 : 1;
+      return ae - be;
+    });
+    draw();
+  }
+
+  let timer;
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 80); });
+  const initial = new URLSearchParams(location.search).get("q");
+  if (initial) { input.value = initial; run(); }
+</script>

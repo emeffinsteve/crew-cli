@@ -1,0 +1,29 @@
+---
+import { ISSUES, url } from "../lib/paths";
+---
+<footer class="p-sitefoot">
+  <div class="p-sitefoot__in">
+    <div style="display:flex;flex-direction:column;gap:var(--space-4);max-width:28rem">
+      <span class="p-wm" style="color:var(--color-bg)">Crew API docs <span class="crew-badge crew-badge--outline" style="color:var(--color-bg)">Unofficial</span></span>
+      <p>This site is a community project next to crew-cli. It is not written, reviewed, or endorsed by Crew or Bangor Savings Bank. Crew is a financial technology company, not a bank.</p>
+      <p>Examples use made-up data. No account data appears on this site.</p>
+    </div>
+    <nav aria-label="Docs">
+      <a href={url("start/")}>Quickstart</a>
+      <a href={url("guides/")}>Guides</a>
+      <a href={url("concepts/")}>Concepts</a>
+      <a href={url("reference/")}>Reference</a>
+    </nav>
+    <nav aria-label="Tools">
+      <a href={url("tools/explorer/")}>Explorer</a>
+      <a href={url("llms.txt")}>llms.txt</a>
+      <a href={url("changelog/")}>Changelog</a>
+      <a href={url("knowledge/")}>What we don't know</a>
+    </nav>
+    <nav aria-label="Project">
+      <a href="https://github.com/emeffinsteve/crew-cli">GitHub</a>
+      <a href={ISSUES}>Report drift</a>
+      <a href="#top">Back to top ↑</a>
+    </nav>
+  </div>
+</footer>

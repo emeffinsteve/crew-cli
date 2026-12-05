@@ -1,0 +1,140 @@
+---
+title: Move money between pockets
+summary: initiateTransfer moves an amount from one account or pocket to another. It lands immediately, and Crew gives you no idempotency key.
+kicker: Guide · 6 min read
+evidence: tested
+money_moving: true
+last_verified: "2026-12-05"
+order: 30
+toc:
+  - { id: before, label: Before you start }
+  - { id: ids, label: "1. Find the two ids" }
+  - { id: dry, label: "2. Dry-run the amount" }
+  - { id: send, label: "3. Send it" }
+  - { id: confirm, label: "4. Confirm it landed" }
+  - { id: notice, label: What to notice }
+  - { id: fails, label: If it fails }
+---
+
+import CodeSample from "../../components/CodeSample.astro";
+import Callout from "../../components/Callout.astro";
+
+<Callout tone="money">
+Step 3 moves real funds the moment it succeeds. There is no undo in this CLI. To reverse it, send a second transfer the other way.
+</Callout>
+
+One call to `initiateTransfer` moves money. This guide wraps it in a read before and a read after, so you can see whether it happened. The example moves $123.45 from Checking to Groceries.
+
+## Before you start
+
+- `crew auth status` says you are logged in.
+- You have named both pockets. If a name matches more than one, the CLI lists them and exits 2. Pick from that list.
+- There is no sandbox. Use a small amount the first time.
+
+<ol class="p-steps">
+<li>
+<h3 id="ids">Find the two ids</h3>
+<p>The CLI will match names for you. If you are calling GraphQL yourself, copy the ids from this read. They are opaque. The placeholders below are not real ids.</p>
+<CodeSample
+  cli={`crew pockets list --json
+crew transfers destinations --json`}
+  query={`query AllAccounts {
+  currentUser {
+    spendAccount {
+      id
+      displayName
+      clearedBalance
+      subaccounts { id displayName clearedBalance }
+    }
+  }
+}`}
+  response={`{
+  "data": {
+    "currentUser": {
+      "spendAccount": {
+        "id": "example-checking",
+        "displayName": "Checking",
+        "clearedBalance": 20000,
+        "subaccounts": [
+          { "id": "example-groceries", "displayName": "Groceries", "clearedBalance": 5000 }
+        ]
+      }
+    }
+  }
+}`}
+/>
+</li>
+<li>
+<h3 id="dry">Dry-run the amount</h3>
+<p>The first command sends nothing. It prints the operation and the variables. The CLI takes dollars. The API variable <code>amount</code> is cents: $123.45 becomes 12345.</p>
+<CodeSample
+  warn={true}
+  cli={`crew transfers create --from Checking --to Groceries --amount 123.45`}
+  query={`mutation InitiateTransferRuth($input: InitiateTransferInput!) {
+  initiateTransfer(input: $input) {
+    result { id amount memo }
+  }
+}`}
+  variables={`{
+  "input": {
+    "accountFromId": "example-checking",
+    "accountToId": "example-groceries",
+    "amount": 12345
+  }
+}`}
+/>
+</li>
+<li>
+<h3 id="send">Send it</h3>
+<p>Add <code>--yes</code> only when the dry run shows the dollars, the source, and the destination you asked for.</p>
+<CodeSample
+  warn={true}
+  cli={`crew transfers create --from Checking --to Groceries --amount 123.45 --yes`}
+  query={`mutation InitiateTransferRuth($input: InitiateTransferInput!) {
+  initiateTransfer(input: $input) {
+    result {
+      id
+      amount
+      accountFrom { id clearedBalance }
+      accountTo { id clearedBalance }
+    }
+  }
+}`}
+  response={`{
+  "data": {
+    "initiateTransfer": {
+      "result": {
+        "id": "example-transfer",
+        "amount": 12345,
+        "accountFrom": { "id": "example-checking", "clearedBalance": 7655 },
+        "accountTo": { "id": "example-groceries", "clearedBalance": 17345 }
+      }
+    }
+  }
+}`}
+/>
+</li>
+<li>
+<h3 id="confirm">Confirm it landed</h3>
+<p>Run <code>crew pockets list</code> again, or <code>crew transactions list --limit 10</code>. Checking should be $76.55 and Groceries $173.45 in this example, which started at $200.00 and $50.00.</p>
+</li>
+</ol>
+
+## What to notice
+
+- `pockets set --pocket Groceries --to 200 --from Checking` is the same mutation. It sends the gap between the cleared balance and the target, not a plan change.
+- The same from, to, and amount inside 10 minutes exits 4. That guard is this CLI, because Crew does not give a key.
+- `crew plan set` does not move the balance. It changes the monthly target.
+
+## If it fails
+
+| What you saw | What to do | Retry? |
+| --- | --- | --- |
+| HTTP 401 | Sign in again. Then read transactions before you send the transfer again. | Maybe |
+| Timeout or HTTP 5xx | The transfer may have happened. Do not send it again until the transaction list shows it did not. | No |
+| Exit 4, duplicate | The CLI already logged an attempt. Read `crew transactions list --limit 10`. Do not pass `--force` until you know. | No |
+| GraphQL errors on HTTP 200 | The input was rejected. This CLI marks that attempt failed. Fix the field the message names. | Yes |
+
+<Callout tone="info" title="Next">
+<a href="/crew-cli/reference/operations/InitiateTransferRuth/">Every argument of initiateTransfer →</a>
+</Callout>

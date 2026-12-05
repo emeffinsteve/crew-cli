@@ -1,0 +1,33 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import { counts, operationsByDomain } from "../../lib/catalog";
+import { url } from "../../lib/paths";
+const c = counts();
+const groups = operationsByDomain();
+const md = url("reference.md");
+---
+<DocsLayout title="Operation reference" description="One page per operation in this repository's index. Generated from docs/api-operations.md plus a YAML descriptions file." section="reference" current="reference" wide markdownHref={md} kind="Operation">
+  <nav class="p-crumb" aria-label="Breadcrumb"><span>Reference</span></nav>
+  <p class="p-kicker">Reference</p>
+  <h1 class="crew-headline">One operation, one URL</h1>
+  <p style="font-size:var(--text-lg)">{c.total} operations are indexed here ({c.queries} queries, {c.mutations} mutations). {c.published} use a root field from Crew's December 4, 2026 docs snapshot. {c.tested} have been run by this CLI. Writers edit <code>site/src/content/operations.yaml</code>. These pages are generated.</p>
+  <p>Crew's snapshot lists 97 operations, including 10 deprecated. This repository does not contain the other deprecated names, so they are not given pages. <code>cashDepositLocations</code> is a published root query this CLI does not call. Its fields are not described here.</p>
+  {groups.map((group) => (
+    <section>
+      <h2>{group.domain}</h2>
+      <div>
+        {group.ops.map((op) => (
+          <a class="p-result" href={url(op.href)}>
+            <span class="p-meta">
+              <span class="crew-badge crew-badge--strong">{op.kind === "mutation" ? "Mutation" : "Query"}</span>
+              {op.money && <span class="crew-badge crew-badge--danger">Moves money</span>}
+              {!op.published && <span class="crew-badge crew-badge--outline">Not in Crew's docs</span>}
+            </span>
+            <span class="p-result__t" style="font-family:var(--font-mono)">{op.title}</span>
+            <span style="color:var(--color-text-secondary)">{op.summary}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  ))}
+</DocsLayout>

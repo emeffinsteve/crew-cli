@@ -1,0 +1,39 @@
+---
+title: Accounts, pockets, bills, and the plan
+summary: A pocket is a subaccount on an account. Bills and the monthly plan hang off the spend account's bill reserve.
+kicker: Concept · 4 min read
+evidence: tested
+last_verified: "2026-12-05"
+order: 10
+toc:
+  - { id: pieces, label: The pieces }
+  - { id: practice, label: In practice }
+  - { id: terms, label: Key terms }
+---
+
+The app shows pockets. The schema calls them subaccounts. `crew pockets list` walks the signed-in user's spend account, save account, and the family's accounts, then asks again for pocket types that include bills.
+
+## The pieces
+
+| Thing you see | Field this CLI reads | What it is |
+| --- | --- | --- |
+| Checking | `spendAccount` | The spend account. `displayName` is the label. `clearedBalance` is cents. |
+| Groceries | `subaccounts` | A pocket. Same balance field. `subaccountType` says spending, bill, savings, and so on. |
+| Bill reserve | `billReserve` | Holds `totalReservedAmount` and the allocations. |
+| Electric Co | a `Bill` from `node(id:)` | Name, amount in cents, schedule, and a match rule. |
+| Pocket plan | `billReserve.allocations` | Monthly target, frequency, and the pocket it points at. |
+| Income plan | paycheck funding plan node | Read-only in this CLI. |
+
+`currentUser` is the root for most of those reads. One bill, one allocation, or one transaction is loaded with `node(id:)`, which was not in the published root-query list.
+
+## In practice
+
+- Read `AllAccounts` before you invent an id.
+- Do not treat `targetAmount` on a pocket as the monthly plan. The plan amount is `monthlyTargetAmount` on the allocation.
+- The autopilot "not enough for bills" line in this CLI is a heuristic. Crew does not publish the banner rule.
+
+## Key terms
+
+- **Subaccount.** The schema name for a pocket.
+- **Allocation.** One line of a pocket plan.
+- **Bill reserve.** The part of the spend account that tracks bills and plan rows.

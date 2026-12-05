@@ -1,0 +1,22 @@
+---
+import { getCollection } from "astro:content";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import { url } from "../../lib/paths";
+const concepts = (await getCollection("concepts")).sort((a, b) => a.data.order - b.data.order);
+const md = url("concepts.md");
+---
+<DocsLayout title="Concepts" description="Cents, ids, pagination, tokens, evidence labels, and schema drift." section="concepts" current="concepts" wide markdownHref={md} kind="Concept">
+  <nav class="p-crumb" aria-label="Breadcrumb"><span>Concepts</span></nav>
+  <p class="p-kicker">Concepts</p>
+  <h1 class="crew-headline">The rules that show up on every call</h1>
+  <p style="font-size:var(--text-lg)">Read these once. The reference assumes them.</p>
+  <div class="p-grid2">
+    {concepts.map((entry) => (
+      <a class="crew-card crew-card--link" href={url(`concepts/${entry.id}/`)}>
+        <p class="crew-card__title">{entry.data.title}</p>
+        <p class="crew-card__body">{entry.data.summary}</p>
+        <span class="p-arrow">Read it →</span>
+      </a>
+    ))}
+  </div>
+</DocsLayout>

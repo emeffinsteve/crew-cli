@@ -1,5 +1,8 @@
 export const REPO = "https://github.com/emeffinsteve/crew-cli";
 export const ISSUES = `${REPO}/issues/new?template=bug_report.yml`;
+export const ISSUES_LIST = `${REPO}/issues`;
+export const LICENSE_URL = `${REPO}/blob/main/LICENSE`;
+export const ZIP_URL = `${REPO}/archive/refs/heads/main.zip`;
 export const SNAPSHOT = "2026-12-05";
 export const VERIFIED = "Dec 5, 2026";
 export const GQL_URL = "https://api.trycrew.com/willow/graphql";

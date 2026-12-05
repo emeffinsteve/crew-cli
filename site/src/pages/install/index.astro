@@ -1,0 +1,59 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import InstallCard from "../../components/InstallCard.astro";
+import PageFoot from "../../components/PageFoot.astro";
+import { editUrl, REPO, ZIP_URL, url } from "../../lib/paths";
+
+const toc = [
+  { id: "one", label: "One command" },
+  { id: "read", label: "Read the script" },
+  { id: "other", label: "Other ways" },
+  { id: "check", label: "Check the install" },
+];
+const md = url("install.md");
+---
+<DocsLayout
+  title="Install the CLI"
+  description="One command installs crew on macOS, Windows, or Linux. pipx, uv, and a source checkout are here too."
+  section="start"
+  current="install"
+  toc={toc}
+  markdownHref={md}
+  kind="Guide"
+>
+  <nav class="p-crumb" aria-label="Breadcrumb"><a href={url("")}>Start</a><span>›</span><span>Install the CLI</span></nav>
+  <p class="p-kicker">Install</p>
+  <h1 class="crew-headline">Install the CLI</h1>
+  <p style="font-size:var(--text-lg)">The command is <code>crew</code>. The one-liner installs uv if it is missing, then installs the CLI. uv downloads Python. You do not install Python yourself.</p>
+
+  <h2 id="one">One command</h2>
+  <p>The tab matches your operating system. Copy it and run it in a terminal.</p>
+  <InstallCard />
+
+  <h2 id="read">Read the script</h2>
+  <p>You can read it before you run it. The Pages copies are the files in the repository root.</p>
+  <ul>
+    <li><a href={url("install.sh")}>install.sh</a> for macOS and Linux</li>
+    <li><a href={url("install.ps1")}>install.ps1</a> for Windows</li>
+  </ul>
+  <p>A second run upgrades the copy already on the machine. When it finishes, open a new terminal if this one cannot find <code>crew</code>.</p>
+
+  <h2 id="other">Other ways</h2>
+  <p>These need Python 3.11 or newer, from <code>requires-python</code> in pyproject.toml. The package has no third-party runtime dependencies. There is no PyPI release yet. The package name there would be <code>crew-cli</code>.</p>
+  <h3>pipx</h3>
+  <CodeBlock title="pipx" code="pipx install git+https://github.com/emeffinsteve/crew-cli.git" />
+  <h3>uv</h3>
+  <p>If you already have uv:</p>
+  <CodeBlock title="uv" code="uv tool install git+https://github.com/emeffinsteve/crew-cli.git" />
+  <h3>From source</h3>
+  <CodeBlock title="From a clone" code={`git clone https://github.com/emeffinsteve/crew-cli.git\ncd crew-cli\npip install -e .`} />
+  <p>Or <a href={ZIP_URL}>download a ZIP of main</a>, unpack it, and run <code>pip install -e .</code> in that folder.</p>
+
+  <h2 id="check">Check the install</h2>
+  <CodeBlock title="Verify" code="crew --help" />
+  <p>The same check is <code>crew --version</code>. Then sign in.</p>
+  <p><a href={url("start/")}>Sign in, then read your balances →</a></p>
+  <p><a href={REPO}>View the repository on GitHub →</a></p>
+  <PageFoot source="README install section and the root install scripts" editHref={editUrl("install.sh")} markdownHref={md} />
+</DocsLayout>

@@ -26,6 +26,39 @@ jobs:
           crew pockets list --help
           crew --version
 
+  installer:
+    name: Installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: macos-latest
+          - os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install on Unix
+        if: runner.os != 'Windows'
+        run: sh ./install.sh
+      - name: crew --help on Unix
+        if: runner.os != 'Windows'
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          command -v crew
+          crew --help
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./install.ps1
+      - name: crew --help on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;" + $env:Path
+          Get-Command crew
+          crew --help
+
   secrets:
     runs-on: ubuntu-latest
     steps:

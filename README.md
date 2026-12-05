@@ -13,7 +13,29 @@ Login: `https://api.trycrew.com/willow/auth` (SMS code, then email code)
 
 ## Install
 
-Python 3.11 or newer. No third-party runtime dependencies.
+One command. It installs [uv](https://docs.astral.sh/uv/) if you do not have it, then installs `crew`. uv downloads Python. You do not install Python first.
+
+macOS and Linux:
+
+```bash
+curl -LsSf https://emeffinsteve.github.io/crew-cli/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://emeffinsteve.github.io/crew-cli/install.ps1 | iex"
+```
+
+Read the script before you run it: [install.sh](install.sh), [install.ps1](install.ps1). A second run upgrades. If this terminal cannot find `crew`, open a new one.
+
+```bash
+crew --help
+```
+
+### Other ways
+
+Python 3.11 or newer if you skip the script. No third-party runtime dependencies. There is no PyPI release yet. The package name would be `crew-cli`. The command is `crew`. The import package is `crewcli`.
 
 ```bash
 pipx install git+https://github.com/emeffinsteve/crew-cli.git
@@ -23,14 +45,16 @@ pipx install git+https://github.com/emeffinsteve/crew-cli.git
 uv tool install git+https://github.com/emeffinsteve/crew-cli.git
 ```
 
-From a checkout, for development:
+From source:
 
 ```bash
+git clone https://github.com/emeffinsteve/crew-cli.git
+cd crew-cli
 pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-The package name on a future PyPI upload is `crew-cli`. The command is `crew`. The import package is `crewcli`.
+Or download a ZIP of `main`: <https://github.com/emeffinsteve/crew-cli/archive/refs/heads/main.zip>
 
 ```bash
 crew --version

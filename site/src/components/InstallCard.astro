@@ -1,0 +1,27 @@
+---
+const mac = "curl -LsSf https://emeffinsteve.github.io/crew-cli/install.sh | sh";
+const linux = mac;
+const windows = 'powershell -ExecutionPolicy ByPass -c "irm https://emeffinsteve.github.io/crew-cli/install.ps1 | iex"';
+---
+<div
+  class="p-oscard"
+  data-install-card
+  data-cmd-mac={mac}
+  data-cmd-linux={linux}
+  data-cmd-windows={windows}
+>
+  <div class="p-tabscroll">
+    <div class="crew-tabs crew-tabs--pill" role="tablist" aria-label="Operating system">
+      <button type="button" class="crew-tabs__tab" data-os="mac" aria-selected="true">macOS</button>
+      <button type="button" class="crew-tabs__tab" data-os="windows" aria-selected="false">Windows</button>
+      <button type="button" class="crew-tabs__tab" data-os="linux" aria-selected="false">Linux</button>
+    </div>
+  </div>
+  <div class="crew-code">
+    <div class="crew-code__head">
+      <span class="crew-code__title" data-os-label>macOS</span>
+      <button type="button" class="crew-code__copy" data-copy>Copy</button>
+    </div>
+    <pre class="crew-code__pre"><code data-install-cmd>{mac}</code></pre>
+  </div>
+</div>

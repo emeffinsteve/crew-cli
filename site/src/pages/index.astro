@@ -1,10 +1,11 @@
 ---
 import DocsLayout from "../layouts/DocsLayout.astro";
 import CodeSample from "../components/CodeSample.astro";
+import InstallCard from "../components/InstallCard.astro";
 import PageFoot from "../components/PageFoot.astro";
 import Prov from "../components/Prov.astro";
 import { counts } from "../lib/catalog";
-import { url } from "../lib/paths";
+import { REPO, url } from "../lib/paths";
 import { getCollection } from "astro:content";
 
 const c = counts();
@@ -25,7 +26,12 @@ const md = url("index.md");
     <div class="p-col">
       <p class="crew-eyebrow">Unofficial docs for Crew's GraphQL API</p>
       <h1 class="crew-headline crew-headline--display">You want your balances in a script. Here's the shortest path.</h1>
-      <p style="font-size:var(--text-lg)">These pages cover what Crew documents, what its web app calls without documenting, and what nobody outside Crew can know. Each fact says which.</p>
+      <p style="font-size:var(--text-lg)">One command installs the <code>crew</code> CLI. It fetches uv if you need it, then the CLI. You do not install Python first.</p>
+      <InstallCard />
+      <div class="p-hero-actions">
+        <a class="crew-btn crew-btn--secondary" href={REPO}><span class="crew-btn__fill" aria-hidden="true"></span><span class="crew-btn__label">View on GitHub</span></a>
+        <a href={url("install/")}>More install options</a>
+      </div>
       <p>Reading is safe. Writes move real money. Those pages say so at the top.</p>
       <a class="crew-input" href={url("search/")} style="display:flex;justify-content:space-between;align-items:center;max-width:28rem;min-height:3rem;color:var(--color-text-muted)"><span>Search guides, operations, types, and errors</span><span class="p-kbd p-hide-m">⌘K</span></a>
     </div>

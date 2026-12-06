@@ -241,11 +241,11 @@ Create a bill (`createBill`). Dry run by default: it reads your account id and b
 
 ```bash
 crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15
-crew bills create --name 'Annual Club' --amount 120.00 --anchor-date 2027-11-27 \
-  --frequency monthly --interval 12 --match 'annual club' --min-amount 110 --max-amount 130 --yes
+crew bills create --name 'Gym Annual' --amount 99.00 --anchor-date 2027-03-15 \
+  --frequency monthly --interval 12 --match 'gym annual' --min-amount 90 --max-amount 110 --yes
 ```
 
-With no match flags the rule is empty, and Crew will not auto-match transactions to the bill until you set one with `bills update`.
+With no match flags the rule is empty: no match text or range is set. Add one later with `bills update`.
 
 ### bills update
 

@@ -571,7 +571,8 @@ def execute_transfer(client: Client, plan: dict, *, force: bool) -> dict:
     return result
 
 
-def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None) -> dict:
+def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None,
+               hint="crew bills update --bill 'Internet Co' --max-amount 80.00") -> dict:
     cur = current or {}
     rule = {}
     for k_api, k_cur in (("match", "match"), ("minAmount", "minAmount"), ("maxAmount", "maxAmount"),
@@ -591,6 +592,5 @@ def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None) -> d
             and rule["minAmount"] > rule["maxAmount"]:
         raise CrewError(
             f"Match range is inverted: min {fmt(rule['minAmount'])} > max {fmt(rule['maxAmount'])}.",
-            code="bad_range", exit_code=EXIT_USAGE,
-            hint="crew bills update --bill 'Internet Co' --max-amount 80.00")
+            code="bad_range", exit_code=EXIT_USAGE, hint=hint)
     return rule

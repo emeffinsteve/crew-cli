@@ -800,7 +800,12 @@ def bills_create(args):
         if val is not None and val > int_max:
             raise CrewError(f"{what} is too large (Crew stores cents as a 32-bit integer).",
                             code="bad_amount", exit_code=C.EXIT_USAGE, hint="e.g. 123.45")
-    rule = ops.merge_rule(None, match=args.match, min_c=min_c, max_c=max_c)
+    if args.match is not None and not args.match.strip():
+        raise CrewError("--match must not be blank.", code="bad_match", exit_code=C.EXIT_USAGE,
+                        hint="crew bills create ... --match 'gym annual'")
+    rule = ops.merge_rule(None, match=args.match.strip() if args.match is not None else None,
+                          min_c=min_c, max_c=max_c,
+                          hint="crew bills create ... --min-amount 90 --max-amount 110")
     inp = {
         "accountId": ops.clean_id(args.account) if args.account else ops.load_spend_account_id(client),
         "name": name,
@@ -830,7 +835,7 @@ def bills_create(args):
                             hint="crew bills update --bill <name>   # or add --allow-duplicate")
         note["warning"] = "a bill with this exact name already exists; --allow-duplicate was given"
     if not rule:
-        note["match_rule"] = "none: Crew will not auto-match transactions to this bill until you set one"
+        note["match_rule"] = "none: no match text or range is set (add one later with crew bills update)"
     plan = ops.op_plan("CreateBill", Q.M_CREATE_BILL, {"input": inp},
                        f"create bill {name}: {fmt(cents)} {args.frequency.lower()} x{interval}, first due {anchor}")
     if not args.yes:
@@ -1391,8 +1396,8 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p = verb(b, "create", bills_create, "Create a bill (name, amount, schedule, optional match rule).",
              "crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15",
              ["crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15",
-              "crew bills create --name 'Annual Club' --amount 120.00 --anchor-date 2027-11-27 "
-              "--frequency monthly --interval 12 --match 'annual club' --min-amount 110 --max-amount 130 --yes"],
+              "crew bills create --name 'Gym Annual' --amount 99.00 --anchor-date 2027-03-15 "
+              "--frequency monthly --interval 12 --match 'gym annual' --min-amount 90 --max-amount 110 --yes"],
              parents=wp, notes="Dry run by default: prints the exact createBill variables and sends nothing. "
                                "Yearly is --frequency monthly --interval 12. The bill is created on your spend "
                                "account (override with --account). Refuses a second bill with the same exact "

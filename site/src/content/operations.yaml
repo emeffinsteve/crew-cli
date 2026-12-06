@@ -775,7 +775,7 @@ CreateBill:
   summary: Creates one bill on the spend account. crew bills create sends it, dry run first. This CLI has used it live. It attaches no card and no funding.
   before:
     - label: Duplicates
-      text: Crew does not stop a second bill with the same name. The CLI refuses an identical exact name unless you pass --allow-duplicate.
+      text: The CLI refuses a second bill with the same exact name on the spend account unless you pass --allow-duplicate. That check is skipped when you pass --account.
       evidence: tested
     - label: Match rule
       text: With no match flags the rule is empty, and Crew will not auto-match transactions to the bill.
@@ -825,6 +825,11 @@ CreateBill:
       type: Boolean
       required: "No"
       description: Whether the amount may adjust.
+      evidence: captured
+    - name: input.paused
+      type: Boolean
+      required: "No"
+      description: Create the bill paused. The CLI has no flag for it.
       evidence: captured
   example:
     cli: |

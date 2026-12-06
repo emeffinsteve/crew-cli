@@ -222,7 +222,7 @@ crew bills unassign --transaction <txn-id> --yes
 
 ### bills create
 
-Create a bill (`createBill`). Dry run by default: it prints the exact `CreateBill` variables and sends nothing. The bill is created on your spend account (read from `currentUser`; override with `--account`). A bill with the same exact name (case and apostrophe style ignored) is refused with exit 4 unless you pass `--allow-duplicate`. No card, pocket, or funding is attached. Used live (December 2026).
+Create a bill (`createBill`). Dry run by default: it reads your account id and bill list (read-only calls), prints the exact `CreateBill` variables, and does not send the mutation. The output includes your account id and bill details, so redact it before you paste it into an issue. The bill is created on your spend account (read from `currentUser`; override with `--account`). A bill with the same exact name (case and apostrophe style ignored) on your spend account is refused with exit 4 unless you pass `--allow-duplicate`; with `--account` that check is skipped. Amounts above the 32-bit cents limit, a zero or negative interval, and an end date before the anchor date exit 2. No card, pocket, or funding is attached. Used live (December 2026).
 
 | Flag | Required | Meaning |
 |---|---|---|

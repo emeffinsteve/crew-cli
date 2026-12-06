@@ -812,7 +812,8 @@ class TestWrites(Base):
                                     "--anchor-date", "2031-01-15", "--allow-duplicate")
         self.assertEqual(code, 0, out)
         # bad input
-        for bad in (("--amount", "0"), ("--amount", "1.234"), ("--anchor-date", "2031-13-40"),
+        for bad in (("--amount", "0"), ("--amount", "1.234"), ("--amount", "21474836.48"),
+                    ("--end-date", "2030-01-01"), ("--anchor-date", "2031-13-40"),
                     ("--interval", "0"), ("--min-amount", "50", "--max-amount", "10")):
             argv = ["bills", "create", "--name", "Zed Bill", "--amount", "5", "--anchor-date", "2031-01-15"]
             for k, v in zip(bad[::2], bad[1::2]):
@@ -823,6 +824,13 @@ class TestWrites(Base):
             code, _, err = self.run_cli(*argv)
             self.assertEqual(code, 2, (bad, err))
         self.assertFalse(any(c["payload"].get("operationName") == "CreateBill" for c in self.gql_calls()))
+
+    def test_bill_create_empty_result_is_an_error(self):
+        self.fake.op_CreateBill = lambda v: ok({"createBill": None})
+        code, _, err = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5",
+                                    "--anchor-date", "2031-01-15", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("returned no bill", err)
 
     def test_bill_create_account_override_skips_lookup(self):
         code, out, _ = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5",

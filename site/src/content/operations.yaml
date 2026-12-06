@@ -771,6 +771,65 @@ UnassignTransactionFromBill:
     cli: |
       crew bills unassign --transaction example-transaction
 
+CreateBill:
+  summary: Creates one bill on the spend account. crew bills create sends it, dry run first. This CLI has used it live. It attaches no card and no funding.
+  before:
+    - label: Duplicates
+      text: Crew does not stop a second bill with the same name. The CLI refuses an identical exact name unless you pass --allow-duplicate.
+      evidence: tested
+    - label: Match rule
+      text: With no match flags the rule is empty, and Crew will not auto-match transactions to the bill.
+      evidence: tested
+  arguments:
+    - name: input.accountId
+      type: ID!
+      required: "Yes"
+      description: The spend account id. The CLI reads it from currentUser.spendAccount, or takes --account.
+      evidence: captured
+    - name: input.name
+      type: String!
+      required: "Yes"
+      description: Bill name.
+      evidence: captured
+    - name: input.amount
+      type: Int!
+      required: "Yes"
+      description: Bill amount in cents. The CLI flag is dollars.
+      evidence: captured
+    - name: input.anchorDate
+      type: Date!
+      required: "Yes"
+      description: First or next due date, YYYY-MM-DD.
+      evidence: captured
+    - name: input.frequency
+      type: BillFrequency!
+      required: "Yes"
+      description: DAILY, WEEKLY, BIMONTHLY, or MONTHLY. A yearly bill is MONTHLY with an interval of 12.
+      evidence: captured
+    - name: input.frequencyInterval
+      type: Int!
+      required: "Yes"
+      description: Schedule step. The CLI default is 1.
+      evidence: captured
+    - name: input.reassignmentRule
+      type: object
+      required: "Yes"
+      description: Match rule (match, minAmount, maxAmount in cents). The CLI sends an empty object when you pass no match flags.
+      evidence: captured
+    - name: input.endDate
+      type: Date
+      required: "No"
+      description: Last day of the schedule.
+      evidence: captured
+    - name: input.autoAdjustAmount
+      type: Boolean
+      required: "No"
+      description: Whether the amount may adjust.
+      evidence: captured
+  example:
+    cli: |
+      crew bills create --name 'Annual Club' --amount 120.00 --anchor-date 2027-11-27 --frequency monthly --interval 12
+
 UpdateBill:
   summary: Merges the fields you pass into the current bill. This CLI can send it. A live confirmation was not recorded. Omitted fields are kept.
   arguments:

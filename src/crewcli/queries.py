@@ -1614,6 +1614,29 @@ M_DELETE_BILL = """mutation ArchiveBill($input: DeleteBillInput!) {
 }
 """
 
+M_CREATE_BILL = """mutation CreateBill($input: CreateBillInput!) {
+  createBill(input: $input) {
+    result {
+      id
+      name
+      amount
+      reservedAmount
+      paused
+      frequency
+      frequencyInterval
+      anchorDate
+      endDate
+      reassignmentRule {
+        id
+        match
+        minAmount
+        maxAmount
+      }
+    }
+  }
+}
+"""
+
 M_UPDATE_BILL = """mutation UpdateBill($input: UpdateBillInput!) {
   updateBill(input: $input) {
     result {

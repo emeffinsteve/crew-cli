@@ -12,7 +12,7 @@ body:
     attributes:
       label: crew --version
       description: Paste the output of `crew --version`.
-      placeholder: crew 0.1.0
+      placeholder: crew 0.2.0
     validations:
       required: true
   - type: textarea

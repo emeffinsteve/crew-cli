@@ -269,6 +269,14 @@ class Fake:
         return ok({"updateBill": {"result": {"id": v["input"]["billId"], "name": "Internet Co",
                                              "amount": 8000, "reassignmentRule": v["input"].get("reassignmentRule")}}})
 
+    def op_CreateBill(self, v):
+        i = v["input"]
+        return ok({"createBill": {"result": {
+            "id": mkid("Bill", 99), "name": i["name"], "amount": i["amount"], "reservedAmount": 0,
+            "paused": False, "frequency": i["frequency"], "frequencyInterval": i["frequencyInterval"],
+            "anchorDate": i["anchorDate"], "endDate": i.get("endDate"),
+            "reassignmentRule": {"id": "rr", **i["reassignmentRule"]}}}})
+
     def op_ArchiveBill(self, v):
         return ok({"deleteBill": {"result": {"id": v["input"]["billId"]}}})
 
@@ -769,6 +777,80 @@ class TestWrites(Base):
         sent = [c for c in self.gql_calls() if c["payload"].get("operationName") == "ArchiveBill"]
         self.assertEqual(sent[-1]["payload"]["variables"]["input"], {"billId": B_ELEC})
 
+    def test_bill_create_dry_run_then_yes(self):
+        args = ("bills", "create", "--name", "Annual Club", "--amount", "120.50", "--anchor-date", "2031-11-27",
+                "--frequency", "monthly", "--interval", "12", "--match", "Annual Club",
+                "--min-amount", "110", "--max-amount", "130")
+        code, out, _ = self.run_cli(*args, "--json")
+        self.assertEqual(code, 0, out)
+        d = json.loads(out)
+        self.assertTrue(d["dry_run"])
+        self.assertEqual(d["operation"], "CreateBill")
+        self.assertEqual(d["variables"]["input"], {
+            "accountId": A1, "name": "Annual Club", "amount": 12050, "anchorDate": "2031-11-27",
+            "frequency": "MONTHLY", "frequencyInterval": 12,
+            "reassignmentRule": {"match": "Annual Club", "minAmount": 11000, "maxAmount": 13000}})
+        self.assertFalse(any(c["payload"].get("operationName") == "CreateBill" for c in self.gql_calls()))
+        code, out, _ = self.run_cli(*args, "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("created bill Annual Club", out)
+        sent = [c for c in self.gql_calls() if c["payload"].get("operationName") == "CreateBill"]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["payload"]["variables"]["input"]["frequencyInterval"], 12)
+
+    def test_bill_create_defaults_and_guards(self):
+        code, out, _ = self.run_cli("bills", "create", "--name", "Streaming Plus Two", "--amount", "9.99",
+                                    "--anchor-date", "2031-01-15", "--json")
+        self.assertEqual(code, 0, out)
+        inp = json.loads(out)["variables"]["input"]
+        self.assertEqual((inp["frequency"], inp["frequencyInterval"], inp["reassignmentRule"]), ("MONTHLY", 1, {}))
+        # duplicate exact name is refused, even with a case change or a curly apostrophe
+        code, _, err = self.run_cli("bills", "create", "--name", "electric co", "--amount", "5", "--anchor-date", "2031-01-15")
+        self.assertEqual(code, 4)
+        self.assertIn("already exists", err)
+        code, _, err = self.run_cli("bills", "create", "--name", "ELECTRIC CO\u2019", "--amount", "5", "--anchor-date", "2031-01-15")
+        self.assertEqual(code, 0)  # trailing curly apostrophe makes it a different name
+        code, out, _ = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5", "--anchor-date", "2031-01-15",
+                                    "--match", "  ", "--json")
+        self.assertEqual(code, 2)
+        code, out, _ = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5", "--anchor-date", "2031-01-15",
+                                    "--end-date", "2032-01-15", "--auto-adjust", "--yes")
+        self.assertEqual(code, 0, out)
+        sent = [c for c in self.gql_calls() if c["payload"].get("operationName") == "CreateBill"][-1]
+        self.assertEqual(sent["payload"]["variables"]["input"]["endDate"], "2032-01-15")
+        self.assertIs(sent["payload"]["variables"]["input"]["autoAdjustAmount"], True)
+        code, out, _ = self.run_cli("bills", "create", "--name", "Electric Co", "--amount", "5",
+                                    "--anchor-date", "2031-01-15", "--allow-duplicate")
+        self.assertEqual(code, 0, out)
+        # bad input sends no mutation
+        creates = lambda: sum(c["payload"].get("operationName") == "CreateBill" for c in self.gql_calls())
+        before = creates()
+        for bad in (("--amount", "0"), ("--amount", "1.234"), ("--amount", "21474836.48"),
+                    ("--end-date", "2030-01-01"), ("--anchor-date", "2031-13-40"),
+                    ("--interval", "0"), ("--min-amount", "50", "--max-amount", "10")):
+            argv = ["bills", "create", "--name", "Zed Bill", "--amount", "5", "--anchor-date", "2031-01-15"]
+            for k, v in zip(bad[::2], bad[1::2]):
+                if k in argv:
+                    argv[argv.index(k) + 1] = v
+                else:
+                    argv += [k, v]
+            code, _, err = self.run_cli(*argv)
+            self.assertEqual(code, 2, (bad, err))
+        self.assertEqual(creates(), before)
+
+    def test_bill_create_empty_result_is_an_error(self):
+        self.fake.op_CreateBill = lambda v: ok({"createBill": None})
+        code, _, err = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5",
+                                    "--anchor-date", "2031-01-15", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("returned no bill", err)
+
+    def test_bill_create_account_override_skips_lookup(self):
+        code, out, _ = self.run_cli("bills", "create", "--name", "Zed Bill", "--amount", "5",
+                                    "--anchor-date", "2031-01-15", "--account", A2, "--json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out)["variables"]["input"]["accountId"], A2)
+
     def test_yes_and_dry_run_conflict(self):
         code, _, err = self.run_cli("transfers", "create", "--from", "a", "--to", "b", "--amount", "1", "--yes", "--dry-run")
         self.assertEqual(code, 2)
@@ -802,7 +884,7 @@ class TestSubprocess(unittest.TestCase):
     def test_every_leaf_has_help_with_examples(self):
         leaves = [("auth", v) for v in ("sms-send", "sms-verify", "email-send", "email-verify", "status", "logout", "token-import")]
         leaves += [("pockets", "list"), ("pockets", "set"), ("bills", "list"), ("bills", "pay-extra"),
-                   ("bills", "pay-occurrence"), ("bills", "unassign"), ("bills", "update"), ("bills", "delete"),
+                   ("bills", "pay-occurrence"), ("bills", "unassign"), ("bills", "create"), ("bills", "update"), ("bills", "delete"),
                    ("plan", "list"), ("plan", "set"), ("plan", "create"), ("plan", "delete"),
                    ("income", "list"), ("autopilot", "status"),
                    ("transactions", "list"), ("transfers", "destinations"), ("transfers", "create")]

@@ -50,6 +50,7 @@ The documents the CLI sends are in `src/crewcli/queries.py`. Some of them were n
 | `bills pay-extra` | `CreateUnscheduledBillPayment` | `createUnscheduledBillPayment` | `$input: CreateUnscheduledBillPaymentInput!`, `$date: Date!` | yes | used (extra bill payment) |
 | `bills pay-occurrence` | `AssignTransactionToBillPaymentByDate` | `assignTransactionToBillPaymentByDate` | `$input: AssignTransactionToBillPaymentByDateInput!`, `$date: Date!` | no | verified live (write) |
 | `bills unassign` | `UnassignTransactionFromBill` | `unassignTransactionFromBill` | `$input: UnassignTransactionFromBillInput!` | yes | implemented, not confirmed live |
+| `bills create` | `CreateBill` | `createBill` | `$input: CreateBillInput!` | yes | used |
 | `bills update` | `UpdateBill` | `updateBill` | `$input: UpdateBillInput!` | yes | implemented, not confirmed live |
 | `bills delete` | `ArchiveBill` | `deleteBill` | `$input: DeleteBillInput!` (`billId`) | yes (`deleteBill`) | used |
 | `transfers create`, `pockets set` | `InitiateTransferRuth` | `initiateTransfer` | `$input: InitiateTransferInput!` | yes | used (transfer) |
@@ -83,7 +84,7 @@ Skip steps 3 and 4 when `isSingleFactor` is true. Every response may rotate the 
 These show up in the web app or in the published docs. They are not commands here:
 
 - Income and paycheck funding-plan writes (create, update, delete). `crew income list` is read-only.
-- `createBill` and `createBillsBulk`. This CLI does not create bills.
+- `createBillsBulk`. `bills create` sends one `createBill` at a time.
 - `undeleteBill`. Delete is one-way in this CLI.
 - Card freeze, PIN, disputes, chat, applications, and profile edits.
 
@@ -131,7 +132,7 @@ These show up in the web app or in the published docs. They are not commands her
 |---|---|---|---|---|---|---|
 | `AssignTransactionToBillPaymentByDate` | mutation | $input: AssignTransactionToBillPaymentByDateInput!, $date: Date! | assignTransactionToBillPaymentByDate | not in published docs (assignTransactionToBillPaymentByDate) | yes | verified live (write) |
 | `AutoAssignTransactionToBillPayment` | mutation | $input: AutoAssignTransactionToBillPaymentInput! | autoAssignTransactionToBillPayment | published root field | no | unverified |
-| `CreateBill` | mutation | $input: CreateBillInput! | createBill | published root field | no | unverified |
+| `CreateBill` | mutation | $input: CreateBillInput! | createBill | published root field | yes | used |
 | `CreateBillsBulk` | mutation | $input: CreateBillsBulkInput! | createBillsBulk | published root field | no | unverified |
 | `CreateUnscheduledBillPayment` | mutation | $input: CreateUnscheduledBillPaymentInput!, $date: Date! | createUnscheduledBillPayment | published root field | yes | used (extra bill payment) |
 | `UpdateBill` | mutation | $input: UpdateBillInput! | updateBill | published root field | yes | implemented, not confirmed live |

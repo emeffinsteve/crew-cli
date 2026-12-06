@@ -220,6 +220,33 @@ crew bills unassign --transaction <txn-id>
 crew bills unassign --transaction <txn-id> --yes
 ```
 
+### bills create
+
+Create a bill (`createBill`). Dry run by default: it reads your account id and bill list (read-only calls), prints the exact `CreateBill` variables, and does not send the mutation. The output includes your account id and bill details, so redact it before you paste it into an issue. The bill is created on your spend account (read from `currentUser`; override with `--account`). A bill with the same exact name (case and apostrophe style ignored) on your spend account is refused with exit 4 unless you pass `--allow-duplicate`; with `--account` that check is skipped. Amounts above the 32-bit cents limit, a zero or negative interval, and an end date before the anchor date exit 2. No card, pocket, or funding is attached. Used live (December 2026).
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--name` | yes | Bill name |
+| `--amount` | yes | Dollars |
+| `--anchor-date` | yes | `YYYY-MM-DD` first or next due date |
+| `--frequency` | no | `daily`, `weekly`, `bimonthly`, `monthly` (default `monthly`) |
+| `--interval` | no | Integer, default 1. A yearly bill is `--frequency monthly --interval 12` |
+| `--match` | no | Match text for the transaction |
+| `--min-amount`, `--max-amount` | no | Match range, dollars. Min above max exits 2 |
+| `--end-date` | no | `YYYY-MM-DD` |
+| `--auto-adjust` / `--no-auto-adjust` | no | Toggle |
+| `--account` | no | Account id (default: your spend account) |
+| `--allow-duplicate` | no | Allow a second bill with the same exact name |
+| `--yes` | no | Execute |
+
+```bash
+crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15
+crew bills create --name 'Gym Annual' --amount 99.00 --anchor-date 2027-03-15 \
+  --frequency monthly --interval 12 --match 'gym annual' --min-amount 90 --max-amount 110 --yes
+```
+
+With no match flags the rule is empty: no match text or range is set. Add one later with `bills update`.
+
 ### bills update
 
 Edit amount, name, schedule, or the match rule. Omitted fields stay as they are. Match flags merge into the current rule. Min above max exits 2. Dry run by default. Not confirmed live.

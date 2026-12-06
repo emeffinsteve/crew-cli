@@ -264,6 +264,29 @@ def load_bills(client: Client, date: str | None = None) -> list[dict]:
     return out
 
 
+def load_spend_account_id(client: Client) -> str:
+    """The spend account id that owns bills (CreateBillInput.accountId)."""
+    data = client.graphql(Q.Q_AUTOPILOT_OVERVIEW, {"date": today()}, operation="AutopilotPlanOverview")
+    sa = spend_account(data)
+    if not sa or not sa.get("id"):
+        raise CrewError("Could not find the spend account id (needed as accountId).",
+                        code="no_account", exit_code=EXIT_USAGE,
+                        hint="crew pockets list   # or pass --account <id>")
+    return sa["id"]
+
+
+def parse_iso_date(text: str, *, what: str) -> str:
+    try:
+        return date.fromisoformat(str(text).strip()).isoformat()
+    except ValueError:
+        raise CrewError(f"Invalid {what}: {text!r}. Use YYYY-MM-DD.", code="bad_date",
+                        exit_code=EXIT_USAGE, hint=f"{what} 2027-01-15") from None
+
+
+def norm_name(s) -> str:
+    return (s or "").replace("\u2019", "'").replace("\u2018", "'").strip().casefold()
+
+
 def load_bill_details(client: Client, bill_id: str, date: str | None = None) -> dict:
     date = date or today()
     data = client.graphql(Q.Q_BILL_DETAILS, {"billId": bill_id, "date": date}, operation="BillDetailsScreen")
@@ -548,7 +571,8 @@ def execute_transfer(client: Client, plan: dict, *, force: bool) -> dict:
     return result
 
 
-def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None) -> dict:
+def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None,
+               hint="crew bills update --bill 'Internet Co' --max-amount 80.00") -> dict:
     cur = current or {}
     rule = {}
     for k_api, k_cur in (("match", "match"), ("minAmount", "minAmount"), ("maxAmount", "maxAmount"),
@@ -568,6 +592,5 @@ def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None) -> d
             and rule["minAmount"] > rule["maxAmount"]:
         raise CrewError(
             f"Match range is inverted: min {fmt(rule['minAmount'])} > max {fmt(rule['maxAmount'])}.",
-            code="bad_range", exit_code=EXIT_USAGE,
-            hint="crew bills update --bill 'Internet Co' --max-amount 80.00")
+            code="bad_range", exit_code=EXIT_USAGE, hint=hint)
     return rule

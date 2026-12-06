@@ -778,6 +778,79 @@ def bills_update(args):
          f"updated bill {res.get('name')}: amount {fmt(res.get('amount'))} rule {res.get('reassignmentRule')}")
 
 
+def bills_create(args):
+    """Create a bill (createBill). Dry run unless --yes; refuses a duplicate exact name."""
+    client = Client()
+    name = (args.name or "").strip()
+    if not name:
+        raise CrewError("--name must not be empty.", code="bad_name", exit_code=C.EXIT_USAGE,
+                        hint="crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15")
+    cents = ops.parse_money(args.amount, what="--amount", example="123.45")
+    anchor = ops.parse_iso_date(args.anchor_date, what="--anchor-date")
+    int_max = 2**31 - 1
+    interval = args.interval
+    if interval < 1 or interval > int_max:
+        raise CrewError("--interval must be between 1 and 2147483647.", code="bad_interval", exit_code=C.EXIT_USAGE,
+                        hint="crew bills create ... --frequency monthly --interval 12   # yearly")
+    min_c = ops.parse_money(args.min_amount, allow_zero=True, what="--min-amount", example="26.00") \
+        if args.min_amount is not None else None
+    max_c = ops.parse_money(args.max_amount, what="--max-amount", example="80.00") \
+        if args.max_amount is not None else None
+    for what, val in (("--amount", cents), ("--min-amount", min_c), ("--max-amount", max_c)):
+        if val is not None and val > int_max:
+            raise CrewError(f"{what} is too large (Crew stores cents as a 32-bit integer).",
+                            code="bad_amount", exit_code=C.EXIT_USAGE, hint="e.g. 123.45")
+    if args.match is not None and not args.match.strip():
+        raise CrewError("--match must not be blank.", code="bad_match", exit_code=C.EXIT_USAGE,
+                        hint="crew bills create ... --match 'gym annual'")
+    rule = ops.merge_rule(None, match=args.match.strip() if args.match is not None else None,
+                          min_c=min_c, max_c=max_c,
+                          hint="crew bills create ... --min-amount 90 --max-amount 110")
+    inp = {
+        "accountId": ops.clean_id(args.account) if args.account else ops.load_spend_account_id(client),
+        "name": name,
+        "amount": cents,
+        "anchorDate": anchor,
+        "frequency": args.frequency.upper(),
+        "frequencyInterval": interval,
+        "reassignmentRule": rule,
+    }
+    if args.end_date:
+        inp["endDate"] = ops.parse_iso_date(args.end_date, what="--end-date")
+        if inp["endDate"] < anchor:
+            raise CrewError("--end-date is before --anchor-date.", code="bad_date", exit_code=C.EXIT_USAGE,
+                            hint="crew bills create ... --anchor-date 2027-01-15 --end-date 2028-01-15")
+    if args.auto_adjust is not None:
+        inp["autoAdjustAmount"] = args.auto_adjust
+    note = {}
+    dupes = []
+    if args.account:
+        note["duplicate_check"] = "skipped: --account names another account, and bills are listed for your spend account only"
+    else:
+        dupes = [b for b in ops.load_bills(client) if ops.norm_name(b.get("name")) == ops.norm_name(name)]
+    if dupes:
+        if not args.allow_duplicate:
+            raise CrewError(f"A bill named {name!r} already exists ({len(dupes)} exact-name match).",
+                            code="duplicate", exit_code=C.EXIT_REFUSED,
+                            hint="crew bills update --bill <name>   # or add --allow-duplicate")
+        note["warning"] = "a bill with this exact name already exists; --allow-duplicate was given"
+    if not rule:
+        note["match_rule"] = "none: no match text or range is set (add one later with crew bills update)"
+    plan = ops.op_plan("CreateBill", Q.M_CREATE_BILL, {"input": inp},
+                       f"create bill {name}: {fmt(cents)} {args.frequency.lower()} x{interval}, first due {anchor}")
+    if not args.yes:
+        return show_plan(args, plan, note)
+    data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
+    res = (data.get("createBill") or {}).get("result") or {}
+    if not res.get("id"):
+        raise CrewError("Crew returned no bill for createBill. Check `crew bills list` before retrying.",
+                        code="no_result", exit_code=1, hint="crew bills list --name <X>")
+    emit(args, {"ok": True, "executed": True, "result": res},
+         f"created bill {res.get('name')} (id {res.get('id')}): amount {fmt(res.get('amount'))} "
+         f"{res.get('frequency')} x{res.get('frequencyInterval')} first due {res.get('anchorDate')} "
+         f"rule {res.get('reassignmentRule')}")
+
+
 def bills_delete(args):
     """Delete (archive) a bill. Exact name or id only; never a substring match."""
     client = Client()
@@ -1172,7 +1245,7 @@ def build_parser() -> P:
   login        log in (SMS, then email) in one command
   auth         the same steps, one command at a time
   pockets      list pockets/balances, set a pocket to a target balance
-  bills        list bills, attach/detach payments, edit or delete a bill
+  bills        list bills, attach/detach payments, create, edit or delete a bill
   plan         list/set/create/delete pocket-plan allocations
   income       list income / paycheck funding plans (read-only)
   autopilot    reserve, funding, shortfall/projection, 'not enough for bills' banner
@@ -1320,6 +1393,29 @@ State: ~/.crew-api (override with CREW_HOME).""")
              parents=wp, notes="Dry run by default. With --yes, a transaction that is not on a bill is a no-op.")
     p.add_argument("--transaction", required=True, help="cash transaction id")
     p.add_argument("--skip-check", action="store_true", help="skip the pre-flight assigned? check")
+    p = verb(b, "create", bills_create, "Create a bill (name, amount, schedule, optional match rule).",
+             "crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15",
+             ["crew bills create --name 'Streaming Plus' --amount 15.99 --anchor-date 2027-01-15",
+              "crew bills create --name 'Gym Annual' --amount 99.00 --anchor-date 2027-03-15 "
+              "--frequency monthly --interval 12 --match 'gym annual' --min-amount 90 --max-amount 110 --yes"],
+             parents=wp, notes="Dry run by default: prints the exact createBill variables and sends nothing. "
+                               "Yearly is --frequency monthly --interval 12. The bill is created on your spend "
+                               "account (override with --account). Refuses a second bill with the same exact "
+                               "name unless --allow-duplicate. No card or funding is attached.")
+    p.add_argument("--name", required=True, help="bill name")
+    p.add_argument("--amount", required=True, help="bill amount in dollars")
+    p.add_argument("--anchor-date", required=True, help="YYYY-MM-DD first/next due date")
+    p.add_argument("--frequency", default="monthly", type=str.lower,
+                   choices=["daily", "weekly", "bimonthly", "monthly"], help="daily|weekly|bimonthly|monthly (default monthly)")
+    p.add_argument("--interval", type=int, default=1, help="frequency interval (default 1; yearly = monthly with 12)")
+    p.add_argument("--match", help="match rule text (merchant text on the transaction)")
+    p.add_argument("--min-amount", help="match rule minimum, dollars")
+    p.add_argument("--max-amount", help="match rule maximum, dollars")
+    p.add_argument("--end-date", help="YYYY-MM-DD last day of schedule")
+    p.add_argument("--auto-adjust", dest="auto_adjust", action="store_true", default=None, help="enable auto-adjust amount")
+    p.add_argument("--no-auto-adjust", dest="auto_adjust", action="store_false", help="disable auto-adjust amount")
+    p.add_argument("--account", help="account id to create the bill on (default: your spend account)")
+    p.add_argument("--allow-duplicate", action="store_true", help="allow a second bill with the same exact name")
     p = verb(b, "delete", bills_delete, "Delete (archive) a bill by exact name or id.",
              "crew bills delete --bill Streaming Plus",
              ["crew bills delete --bill Streaming Plus", "crew bills delete --bill 'Internet Co' --yes"],

@@ -45,6 +45,12 @@ pipx install git+https://github.com/emeffinsteve/crew-cli.git
 uv tool install git+https://github.com/emeffinsteve/crew-cli.git
 ```
 
+The commands above track `main`. To pin a tagged release, add its tag from [Releases](https://github.com/emeffinsteve/crew-cli/releases):
+
+```bash
+pipx install git+https://github.com/emeffinsteve/crew-cli.git@v0.2.0
+```
+
 From source:
 
 ```bash
@@ -132,6 +138,7 @@ These commands are writes. Each one is a dry run unless you pass `--yes`:
 | `bills pay-extra` | Attaches a transaction as an extra bill payment (does not consume the scheduled occurrence) |
 | `bills pay-occurrence` | Attaches a transaction to one scheduled occurrence |
 | `bills unassign` | Detaches a transaction from its bill |
+| `bills create` | Creates a bill (`createBill`): name, amount, schedule, optional match rule. Refuses a duplicate exact name |
 | `bills update` | Edits amount, name, schedule, or match rule |
 | `bills delete` | Archives a bill (`deleteBill`). Exact name or id. Not reversible from this CLI |
 | `plan set` | Updates a pocket-plan allocation |

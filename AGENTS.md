@@ -60,6 +60,7 @@ Do not pass `--skip-check` or `--force` unless they asked, and you have said wha
 - Extra payment (does not consume the scheduled occurrence): `crew bills pay-extra --bill 'Electric Co' --transaction <id>`.
 - Pay one occurrence: `crew bills pay-occurrence ... --date YYYY-MM-DD`. This mutation was verified live. The date matters. Read the bill's next due date before you choose it.
 - Already on that bill: no-op, exit 0. Already on a different bill: exit 4. Dry-run `bills unassign`, then unassign with `--yes` only if they want it detached, then attach again.
+- `bills create` is a dry run first, then `--yes` once the person has agreed to the name, amount, schedule, and match rule. It refuses a duplicate exact name (exit 4). A yearly bill is `--frequency monthly --interval 12`. Use a tight match range so unrelated purchases from the same merchant do not match. It attaches no card.
 - `bills delete` is exact name only, and it is not reversible from this CLI. Dry-run, quote the name and the reserved amount, and wait for a yes that includes the bill name.
 - `bills update` merges into the current rule. Dry-run and show the merged rule before `--yes`. This write was not confirmed live.
 
@@ -86,6 +87,7 @@ These repeats are not safe to force:
 - `transfers create` of the same amount (exit 4, or a second real transfer if you pass `--force`).
 - `plan create` when one exists (exit 4). Use `plan set`.
 - `bills delete` (a second `--yes` is a second delete attempt).
+- `bills create` with `--allow-duplicate` (a second `--yes` makes a second bill).
 
 ## Output and exit codes
 

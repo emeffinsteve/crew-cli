@@ -21,7 +21,7 @@ Introspection is disabled. The published reference is [docs.trycrew.com](https:/
 
 **Verified live.** A write whose request and result shape were confirmed on a live account while this CLI was built. Only two writes qualify: `updateAllocation` and `assignTransactionToBillPaymentByDate`. This document does not include identifiers or amounts from that check.
 
-**Used.** The call was exercised on a live account: the reads this CLI makes, `deleteBill`, `initiateTransfer`, and `createUnscheduledBillPayment` (extra bill payment). "Used" means it succeeded at least once. It is not a promise about every selected field.
+**Used.** The call was exercised on a live account: the reads this CLI makes, `createBill`, `deleteBill`, `initiateTransfer`, `createUnscheduledBillPayment` (extra bill payment), `attachVirtualDebitCardToBill`, `cancelDebitCard`, and `updateVirtualDebitCard`. "Used" means it succeeded at least once. It is not a promise about every selected field.
 
 **Implemented, not confirmed live.** The CLI can send it. The build notes do not record a live confirmation. Dry-run it, and treat a failure as schema drift.
 
@@ -51,6 +51,10 @@ The documents the CLI sends are in `src/crewcli/queries.py`. Some of them were n
 | `bills pay-occurrence` | `AssignTransactionToBillPaymentByDate` | `assignTransactionToBillPaymentByDate` | `$input: AssignTransactionToBillPaymentByDateInput!`, `$date: Date!` | no | verified live (write) |
 | `bills unassign` | `UnassignTransactionFromBill` | `unassignTransactionFromBill` | `$input: UnassignTransactionFromBillInput!` | yes | implemented, not confirmed live |
 | `bills create` | `CreateBill` | `createBill` | `$input: CreateBillInput!` | yes | used |
+| `bills attach-card` | `AttachVirtualDebitCardToBill` | `attachVirtualDebitCardToBill` | `$input: AttachVirtualDebitCardToBillInput!` (`billId`, `debitCardId`) | yes | used |
+| `cards list`, and the card lookup for `cards cancel`, `cards update`, `bills attach-card` | `CardsList` | `currentUser` | none | yes (`currentUser`) | used (read) |
+| `cards cancel` | `CancelDebitCard` | `cancelDebitCard` | `$input: CancelDebitCardInput!` (`debitCardId`) | yes | used |
+| `cards update` | `UpdateVirtualDebitCard` | `updateVirtualDebitCard` | `$input: UpdateVirtualDebitCardInput!` (`debitCardId`, `subaccountId` only) | yes | used |
 | `bills update` | `UpdateBill` | `updateBill` | `$input: UpdateBillInput!` | yes | implemented, not confirmed live |
 | `bills delete` | `ArchiveBill` | `deleteBill` | `$input: DeleteBillInput!` (`billId`) | yes (`deleteBill`) | used |
 | `transfers create`, `pockets set` | `InitiateTransferRuth` | `initiateTransfer` | `$input: InitiateTransferInput!` | yes | used (transfer) |
@@ -63,6 +67,8 @@ The documents the CLI sends are in `src/crewcli/queries.py`. Some of them were n
 `AssignTransactionToBillPaymentByDate` takes `billId`, `cashTransactionId`, and `expectedDate` (`YYYY-MM-DD`). That pays one scheduled occurrence. `createUnscheduledBillPayment` takes `billId` and `cashTransactionId`. That is an extra payment and does not consume the scheduled occurrence.
 
 `InitiateTransferInput` takes `accountFromId` and `accountToId` (an account id or a subaccount id), `amount` in cents, and an optional `memo`. There is no idempotency key.
+
+`AttachVirtualDebitCardToBillInput` takes `billId` and `debitCardId`. That sets the card on the bill's match rule. `CancelDebitCardInput` takes `debitCardId`; the card goes to `DEACTIVATING`, then `DEACTIVATED`. `UpdateVirtualDebitCardInput` also accepts `name`, `cardColor`, `monthlyLimit` and `cancelAfter`; `cards update` sends only `debitCardId` and `subaccountId` (the pocket).
 
 `DeleteBillInput` takes `billId`. The published mutation `undeleteBill` is not wired into this CLI.
 
@@ -86,7 +92,7 @@ These show up in the web app or in the published docs. They are not commands her
 - Income and paycheck funding-plan writes (create, update, delete). `crew income list` is read-only.
 - `createBillsBulk`. `bills create` sends one `createBill` at a time.
 - `undeleteBill`. Delete is one-way in this CLI.
-- Card freeze, PIN, disputes, chat, applications, and profile edits.
+- Card freeze and unfreeze, card creation and ordering, PIN, disputes, chat, applications, and profile edits.
 
 ## Web app operation index
 
@@ -170,14 +176,14 @@ These show up in the web app or in the published docs. They are not commands her
 | Operation | Kind | Variables | Returns | Published docs | This CLI | Checked |
 |---|---|---|---|---|---|---|
 | `ActivateDebitCards` | mutation | $input: ActivateDebitCardsInput! | activateDebitCards | published root field | no | unverified |
-| `CancelDebitCard` | mutation | $input: CancelDebitCardInput! | cancelDebitCard | published root field | no | unverified |
+| `CancelDebitCard` | mutation | $input: CancelDebitCardInput! | cancelDebitCard | published root field | yes | used |
 | `CancelDebitCardOrder` | mutation | $input: CancelDebitCardOrderInput! | cancelDebitCardOrder | published root field | no | unverified |
 | `CreateCreditReplacementCard` | mutation | $debitCardId: ID! | createCreditReplacementCard | not in published docs (createCreditReplacementCard) | no | unverified |
 | `FreezeDebitCardScottie` | mutation | $input: FreezeDebitCardInput! | freezeDebitCard | published root field | no | unverified |
 | `SetCardGiftMode` | mutation | $input: SetCardGiftModeInput! | setCardGiftMode | not in published docs (setCardGiftMode) | no | unverified |
 | `SetHasSeenCreditCardCallout` | mutation | $userId: ID! | updateUserFlag | published root field | no | unverified |
 | `UnfreezeDebitCardScottie` | mutation | $input: UnfreezeDebitCardInput! | unfreezeDebitCard | published root field | no | unverified |
-| `UpdateVirtualDebitCard` | mutation | $input: UpdateVirtualDebitCardInput! | updateVirtualDebitCard | published root field | no | unverified |
+| `UpdateVirtualDebitCard` | mutation | $input: UpdateVirtualDebitCardInput! | updateVirtualDebitCard | published root field | yes | used |
 | `UpsertDebitCardOrder` | mutation | $input: UpsertDebitCardOrderInput! | upsertDebitCardOrder | published root field | no | unverified |
 | `CardActivationInFlightCards` | query | none | currentUser | published root field | no | unverified |
 | `DebitCardEligibility` | query | $subjectUserId: ID! | node | not in published docs (node) | no | unverified |

@@ -79,6 +79,8 @@ const CLI_KIND: Record<string, "query" | "mutation"> = {
   ActivityDetail: "query",
   TransferScreen: "query",
   CreateUnscheduledBillPayment: "mutation",
+  AttachVirtualDebitCardToBill: "mutation",
+  CardsList: "query",
   AssignTransactionToBillPaymentByDate: "mutation",
   UnassignTransactionFromBill: "mutation",
   ArchiveBill: "mutation",

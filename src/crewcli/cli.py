@@ -1234,6 +1234,123 @@ def income_list(args):
     emit(args, out, "\n".join(text))
 
 
+# ------------------------------------------------------------------ cards
+def cards_list(args):
+    cards = ops.load_cards(Client())
+    shown = [c for c in cards if args.all or not ops.card_is_inactive(c)]
+    shown.sort(key=lambda c: (ops.card_is_inactive(c), (c["name"] or "~").casefold(), c["last_four"] or ""))
+    rows = []
+    for c in shown:
+        rows.append([c["name"] or "-", c["last_four"] or "-", c["status"] or "-", c["type"] or "-",
+                     c["form_factor"] or "-", c["pocket"] or "-",
+                     ", ".join(b["name"] or b["id"] for b in c["bills"]) or "-", c["id"]])
+    text = table(rows, ["CARD", "LAST4", "STATUS", "TYPE", "FORM", "POCKET", "BILLS", "ID"])
+    hidden = len(cards) - len(shown)
+    text += f"\n\n{len(shown)} cards"
+    if hidden:
+        text += f" ({hidden} deactivated hidden; use --all)"
+    emit(args, {"count": len(shown), "hidden_inactive": hidden, "cards": shown}, text)
+
+
+def cards_cancel(args):
+    """Cancel a card (cancelDebitCard). Dry run unless --yes; refuses a card with a bill attached unless --force."""
+    client = Client()
+    card = ops.resolve_card(args.card, ops.load_cards(client))
+    label = ops.card_label(card)
+    if ops.card_is_inactive(card):
+        return emit(args, {"ok": True, "noop": True, "reason": f"card is already {card['status']}", "card": card},
+                    f"{label} is already {card['status']} (no-op).")
+    bills = card["bills"]
+    note = {"card": f"{label} [{card['status']}, {card['type']}, {card['form_factor']}] pocket {card['pocket'] or '-'}"}
+    if bills:
+        names = ", ".join(b["name"] or b["id"] for b in bills)
+        if not args.force:
+            raise CrewError(f"{label} is attached to {len(bills)} bill(s): {names}. Cancelling it would leave them without a card.",
+                            code="has_bills", exit_code=C.EXIT_REFUSED,
+                            hint="Move the bill first: crew bills attach-card '<bill>' <other-card>   # or pass --force")
+        note["warning"] = f"--force given: cancelling a card that is attached to {names}"
+    if card["form_factor"] == "physical":
+        note["warning_physical"] = "this is a physical card; cancelling it is permanent"
+    plan = ops.op_plan("CancelDebitCard", Q.M_CANCEL_CARD, {"input": {"debitCardId": card["id"]}},
+                       f"cancel card {label}")
+    if not args.yes:
+        return show_plan(args, plan, note)
+    data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
+    res = (data.get("cancelDebitCard") or {}).get("result") or {}
+    if not res.get("id"):
+        raise CrewError("Crew returned no card for cancelDebitCard. Check `crew cards list --all` before retrying.",
+                        code="no_result", exit_code=1, hint="crew cards list --all")
+    emit(args, {"ok": True, "executed": True, "result": res},
+         f"cancelled card {label}: status {res.get('status')}")
+
+
+def cards_update(args):
+    """Move a virtual card to another pocket (updateVirtualDebitCard with debitCardId and subaccountId only)."""
+    client = Client()
+    card = ops.resolve_card(args.card, ops.load_cards(client))
+    label = ops.card_label(card)
+    if card["form_factor"] == "physical":
+        raise CrewError(f"{label} is a physical card; updateVirtualDebitCard only changes virtual cards.",
+                        code="not_virtual", exit_code=C.EXIT_USAGE, hint="crew cards list")
+    if ops.card_is_inactive(card):
+        raise CrewError(f"{label} is {card['status']}; it cannot be moved.", code="inactive",
+                        exit_code=C.EXIT_REFUSED, hint="crew cards list")
+    _, pockets = ops.load_pockets(client)
+    pocket = ops.resolve(args.pocket, [p for p in pockets if p.get("name")], "pocket", "crew pockets list --name <X>")
+    note = {"card": label, "from_pocket": card["pocket"] or "-", "to_pocket": pocket["name"]}
+    if card["pocket_id"] == pocket["id"]:
+        return emit(args, {"ok": True, "noop": True, "reason": "card is already in that pocket", "card": card},
+                    f"{label} is already in {pocket['name']} (no-op).")
+    plan = ops.op_plan("UpdateVirtualDebitCard", Q.M_UPDATE_VIRTUAL_CARD,
+                       {"input": {"debitCardId": card["id"], "subaccountId": pocket["id"]}},
+                       f"move card {label} to pocket {pocket['name']}")
+    if not args.yes:
+        return show_plan(args, plan, note)
+    data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
+    res = (data.get("updateVirtualDebitCard") or {}).get("result") or {}
+    if not res.get("id"):
+        raise CrewError("Crew returned no card for updateVirtualDebitCard. Check `crew cards list` before retrying.",
+                        code="no_result", exit_code=1, hint="crew cards list")
+    sub = res.get("subaccount") or {}
+    emit(args, {"ok": True, "executed": True, "result": res},
+         f"moved card {label} to pocket {sub.get('displayName') or sub.get('name')}")
+
+
+def bills_attach_card(args):
+    """Attach a card to a bill (attachVirtualDebitCardToBill)."""
+    client = Client()
+    bills = ops.load_bills(client)
+    bill = ops.resolve(args.bill, bills, "bill", "crew bills list --name <X>")
+    cards = ops.load_cards(client)
+    card = ops.resolve_card(args.card, cards)
+    label = ops.card_label(card)
+    if ops.card_is_inactive(card) or (card["status"] or "").upper() != "ACTIVATED":
+        raise CrewError(f"{label} is {card['status']}; only an ACTIVATED card can be attached to a bill.",
+                        code="card_not_active", exit_code=C.EXIT_REFUSED, hint="crew cards list")
+    cur_id = (((bill.get("rule") or {}).get("debitCard")) or {}).get("id")
+    cur = next((c for c in cards if c["id"] == cur_id), None)
+    if cur_id == card["id"]:
+        return emit(args, {"ok": True, "noop": True, "reason": "card already attached", "bill": bill["name"], "card": card},
+                    f"{bill['name']} already uses {label} (no-op).")
+    note = {"bill": bill["name"], "card": label,
+            "current_card": ops.card_label(cur) if cur else ("an unknown card" if cur_id else "none")}
+    if card["frozen_status"] not in (None, "UNFROZEN"):
+        note["warning"] = f"card is {card['frozen_status']}"
+    plan = ops.op_plan("AttachVirtualDebitCardToBill", Q.M_ATTACH_CARD_TO_BILL,
+                       {"input": {"billId": bill["id"], "debitCardId": card["id"]}},
+                       f"attach card {label} to bill {bill['name']}")
+    if not args.yes:
+        return show_plan(args, plan, note)
+    data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
+    res = (data.get("attachVirtualDebitCardToBill") or {}).get("result") or {}
+    got = (((res.get("reassignmentRule") or {}).get("debitCard")) or {}).get("id")
+    if not res.get("id") or got != card["id"]:
+        raise CrewError("Crew did not confirm the card on the bill. Check `crew cards list` before retrying.",
+                        code="no_result", exit_code=1, hint="crew cards list")
+    emit(args, {"ok": True, "executed": True, "result": res},
+         f"attached card {label} to bill {res.get('name')}")
+
+
 # ------------------------------------------------------------------ tree
 def build_parser() -> P:
     root = P(prog="crew", example="crew pockets list",
@@ -1245,7 +1362,8 @@ def build_parser() -> P:
   login        log in (SMS, then email) in one command
   auth         the same steps, one command at a time
   pockets      list pockets/balances, set a pocket to a target balance
-  bills        list bills, attach/detach payments, create, edit or delete a bill
+  bills        list bills, attach/detach payments, create, edit, delete, or attach a card to a bill
+  cards        list cards, move a virtual card to another pocket, cancel a card
   plan         list/set/create/delete pocket-plan allocations
   income       list income / paycheck funding plans (read-only)
   autopilot    reserve, funding, shortfall/projection, 'not enough for bills' banner
@@ -1416,6 +1534,15 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p.add_argument("--no-auto-adjust", dest="auto_adjust", action="store_false", help="disable auto-adjust amount")
     p.add_argument("--account", help="account id to create the bill on (default: your spend account)")
     p.add_argument("--allow-duplicate", action="store_true", help="allow a second bill with the same exact name")
+    p = verb(b, "attach-card", bills_attach_card, "Attach a card to a bill (attachVirtualDebitCardToBill).",
+             "crew bills attach-card 'Streaming Plus' 3924",
+             ["crew bills attach-card 'Streaming Plus' 3924", "crew bills attach-card 'Streaming Plus' 'Core Bills' --yes"],
+             parents=wp, notes="Dry run by default: prints the exact mutation variables and the bill's current card, "
+                               "and sends nothing. The bill is a name or id; the card is its last 4 digits, "
+                               "its name, or id:<id> (see: crew cards list). Only an ACTIVATED card can be attached. "
+                               "Already attached is a no-op.")
+    p.add_argument("bill", help="bill name or id")
+    p.add_argument("card", help="card last 4 digits, name, or id")
     p = verb(b, "delete", bills_delete, "Delete (archive) a bill by exact name or id.",
              "crew bills delete --bill Streaming Plus",
              ["crew bills delete --bill Streaming Plus", "crew bills delete --bill 'Internet Co' --yes"],
@@ -1441,6 +1568,31 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p.add_argument("--no-auto-adjust", dest="auto_adjust", action="store_false", help="disable auto-adjust amount")
 
     # autopilot
+    # cards
+    cd = resource("cards", "Cards: list, move a virtual card to another pocket, cancel.", "crew cards list",
+                  ["crew cards list", "crew cards update 3924 --pocket Spending", "crew cards cancel 9217"])
+    p = verb(cd, "list", cards_list, "List cards: name, last 4, status, debit or credit, virtual or physical, pocket, bills.",
+             "crew cards list --all --json", ["crew cards list", "crew cards list --all --json"],
+             notes="Deactivated and deactivating cards are hidden unless you pass --all. 'Pocket' is the pocket a "
+                   "virtual card is pinned to; '-' means it spends from its account's main pocket.")
+    p.add_argument("--all", action="store_true", help="include deactivated and deactivating cards")
+    p = verb(cd, "cancel", cards_cancel, "Cancel a card (cancelDebitCard). Permanent.",
+             "crew cards cancel 9217", ["crew cards cancel 9217", "crew cards cancel 'Old Gym Card' --yes"],
+             parents=wp, notes="Dry run by default: prints the exact mutation and sends nothing. Refused (exit 4) "
+                               "while a bill is attached to the card, unless you pass --force. A card that is "
+                               "already deactivating or deactivated is a no-op. The card is its last 4 digits, "
+                               "its name, or id:<id>.")
+    p.add_argument("card", help="card last 4 digits, name, or id")
+    p.add_argument("--force", action="store_true", help="cancel even though a bill is attached to the card")
+    p = verb(cd, "update", cards_update, "Move a virtual card to another pocket (updateVirtualDebitCard).",
+             "crew cards update 3924 --pocket Spending", ["crew cards update 3924 --pocket Spending",
+                                                          "crew cards update 'Streaming' --pocket Groceries --yes"],
+             parents=wp, notes="Dry run by default. Sends only debitCardId and subaccountId, so the card's name, "
+                               "color, limit and cancel-after date are not touched. Virtual cards only. "
+                               "Already in that pocket is a no-op.")
+    p.add_argument("card", help="card last 4 digits, name, or id")
+    p.add_argument("--pocket", required=True, help="pocket name or id (see: crew pockets list)")
+
     ap = resource("autopilot", "Autopilot reserve, funding and shortfall.", "crew autopilot status",
                   ["crew autopilot status", "crew autopilot status --plans --json"])
     p = verb(ap, "status", autopilot_status, "Reserve, funding pocket, shortfall/projection, banner-equivalent.",

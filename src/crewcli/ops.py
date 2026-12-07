@@ -594,3 +594,96 @@ def merge_rule(current: dict | None, *, match=None, min_c=None, max_c=None,
             f"Match range is inverted: min {fmt(rule['minAmount'])} > max {fmt(rule['maxAmount'])}.",
             code="bad_range", exit_code=EXIT_USAGE, hint=hint)
     return rule
+
+
+# ---------------------------------------------------------------- cards
+INACTIVE_CARD_STATUSES = {"DEACTIVATED", "DEACTIVATING", "CANCELED", "CANCELLED"}
+
+
+def card_row(c: dict) -> dict:
+    """One card in the CLI's own shape (snake_case, lowercase enums)."""
+    sub = c.get("subaccount") or {}
+    acct = c.get("account") or {}
+    bills = [{"id": b.get("id"), "name": b.get("name")} for b in (c.get("bills") or []) if b]
+    return {
+        "id": c["id"],
+        "name": c.get("name"),
+        "last_four": c.get("lastFour"),
+        "status": c.get("status"),
+        "frozen_status": c.get("frozenStatus"),
+        "type": (c.get("type") or "").lower() or None,
+        "form_factor": (c.get("formFactor") or "").lower() or None,
+        "pocket": sub.get("displayName") or sub.get("name"),
+        "pocket_id": sub.get("id"),
+        "account": acct.get("displayName"),
+        "account_mask": acct.get("mask"),
+        "monthly_limit": c.get("monthlyLimit"),
+        "cancel_after": c.get("cancelAfter"),
+        "expires": c.get("expirationDate"),
+        "note": c.get("note"),
+        "bills": bills,
+    }
+
+
+def load_cards(client: Client) -> list[dict]:
+    """Every card on the account (debit, credit, virtual, physical), de-duplicated by id."""
+    data = client.graphql(Q.Q_CARDS, operation="CardsList")
+    cu = data.get("currentUser") or {}
+    seen: dict[str, dict] = {}
+    for key in ("debitCards", "virtualDebitCards", "activePhysicalDebitCard", "activePhysicalCreditCard"):
+        val = cu.get(key)
+        for c in (val if isinstance(val, list) else [val]):
+            if c and c.get("id") and c["id"] not in seen:
+                seen[c["id"]] = card_row(c)
+    return list(seen.values())
+
+
+def card_label(c: dict) -> str:
+    return f"{c.get('name') or c.get('form_factor') or 'card'} \u2022\u2022{c.get('last_four')}"
+
+
+def card_is_inactive(c: dict) -> bool:
+    return (c.get("status") or "").upper() in INACTIVE_CARD_STATUSES
+
+
+def resolve_card(ref: str, cards: list[dict]) -> dict:
+    """Find one card by last four digits, name, or id. Active cards win over deactivated ones."""
+    q = (ref or "").strip()
+    if not q:
+        raise CrewError("Card must not be empty.", code="bad_card", exit_code=EXIT_USAGE,
+                        hint="crew cards list")
+    cid = clean_id(q)
+    for c in cards:
+        if c["id"] == cid:
+            return c
+    digits = q.lstrip("*\u2022.# ").strip()
+    pools = [[c for c in cards if not card_is_inactive(c)], cards]
+    if re.fullmatch(r"\d{4}", digits):
+        for pool in pools:
+            hits = [c for c in pool if c.get("last_four") == digits]
+            if len(hits) == 1:
+                return hits[0]
+            if len(hits) > 1:
+                _ambiguous_card(ref, hits)
+        raise CrewError(f"No card ends in {digits}.", code="not_found", exit_code=EXIT_USAGE,
+                        hint="crew cards list --all")
+    ql = q.casefold()
+    for pool in pools:
+        exact = [c for c in pool if (c.get("name") or "").casefold() == ql]
+        hits = exact or [c for c in pool if ql in (c.get("name") or "").casefold()]
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            _ambiguous_card(ref, hits)
+    names = [c.get("name") or "" for c in cards if c.get("name")]
+    close = difflib.get_close_matches(q, names, n=5, cutoff=0.5)
+    sug = f" Closest: {', '.join(repr(x) for x in close)}." if close else ""
+    raise CrewError(f"No card matches {ref!r}.{sug}", code="not_found", exit_code=EXIT_USAGE,
+                    hint="crew cards list --all   # then pass the last 4 digits, the name, or id:<id>")
+
+
+def _ambiguous_card(ref, hits):
+    lines = "\n".join(f"  {card_label(c)} [{c.get('status')}]  id:{c['id']}" for c in hits[:15])
+    raise CrewError(f"Card {ref!r} is ambiguous ({len(hits)} matches):\n{lines}",
+                    code="ambiguous", exit_code=EXIT_USAGE,
+                    hint=f"Pass the last 4 digits or id:<id>, e.g. id:{hits[0]['id']}")

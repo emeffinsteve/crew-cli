@@ -48,7 +48,7 @@ uv tool install git+https://github.com/emeffinsteve/crew-cli.git
 The commands above track `main`. To pin a tagged release, add its tag from [Releases](https://github.com/emeffinsteve/crew-cli/releases):
 
 ```bash
-pipx install git+https://github.com/emeffinsteve/crew-cli.git@v0.2.0
+pipx install git+https://github.com/emeffinsteve/crew-cli.git@v0.3.0
 ```
 
 From source:
@@ -108,6 +108,7 @@ crew auth status
 crew pockets list
 crew bills list
 crew bills list --due-within 14
+crew cards list
 crew autopilot status
 crew plan list
 crew transactions list --limit 10
@@ -139,8 +140,11 @@ These commands are writes. Each one is a dry run unless you pass `--yes`:
 | `bills pay-occurrence` | Attaches a transaction to one scheduled occurrence |
 | `bills unassign` | Detaches a transaction from its bill |
 | `bills create` | Creates a bill (`createBill`): name, amount, schedule, optional match rule. Refuses a duplicate exact name |
+| `bills attach-card` | Attaches a card to a bill (`attachVirtualDebitCardToBill`). Card by last 4 digits or name |
 | `bills update` | Edits amount, name, schedule, or match rule |
 | `bills delete` | Archives a bill (`deleteBill`). Exact name or id. Not reversible from this CLI |
+| `cards update` | Moves a virtual card to another pocket (`updateVirtualDebitCard`, sends only the card and pocket ids) |
+| `cards cancel` | Cancels a card (`cancelDebitCard`). Permanent. Refused while a bill is attached unless `--force` |
 | `plan set` | Updates a pocket-plan allocation |
 | `plan create` | Creates one, if that pocket does not already have one |
 | `plan delete` | Deletes one. Needs `--yes` and `--confirm-name` |
@@ -171,7 +175,8 @@ Do not commit that directory. Do not paste a token or an OTP into an issue. See 
 crew login
 crew auth          sms-send, sms-verify, email-send, email-verify, status, logout, token-import
 crew pockets       list, set
-crew bills         list, pay-extra, pay-occurrence, unassign, update, delete
+crew bills         list, pay-extra, pay-occurrence, unassign, create, attach-card, update, delete
+crew cards         list, update, cancel
 crew plan          list, set, create, delete
 crew income        list
 crew autopilot     status
@@ -187,12 +192,12 @@ Every resource and every verb has `--help` with examples. The longer reference i
 
 ## What this version does not do
 
-- Create bills, or undelete a bill (`undeleteBill` exists in Crew's API and is not wired in).
+- Undelete a bill (`undeleteBill` exists in Crew's API and is not wired in).
 - Create, edit, or delete income / paycheck funding plans. Income is read-only.
-- Cards, disputes, chat, or profile edits.
+- Order, create, freeze, or unfreeze a card, or change a card's name, color or limit. Disputes, chat, or profile edits.
 - An idempotency key for transfers. Crew does not provide one, and this CLI does not pretend otherwise.
 
-Pocket-plan create and delete, bill update, and unassign are implemented. They were not the calls confirmed live when this client was first exercised. `updateAllocation` and `assignTransactionToBillPaymentByDate` were. Reads, `deleteBill`, transfers, and extra bill payments were used. The breakdown is in the API reference.
+Pocket-plan create and delete, bill update, and unassign are implemented. They were not the calls confirmed live when this client was first exercised. `updateAllocation` and `assignTransactionToBillPaymentByDate` were. Reads, `createBill`, `deleteBill`, transfers, extra bill payments, `attachVirtualDebitCardToBill`, `cancelDebitCard`, and `updateVirtualDebitCard` were used. The breakdown is in the API reference.
 
 ## Development
 

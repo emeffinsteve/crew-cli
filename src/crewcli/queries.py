@@ -1760,3 +1760,103 @@ M_PLAN_DELETE = """mutation DeletePocketAllocation($input: DeleteAllocationInput
 }
 """
 
+
+
+# ---------------------------------------------------------------- cards
+_CARD_FIELDS = """
+      id
+      name
+      lastFour
+      status
+      frozenStatus
+      formFactor
+      type
+      expirationDate
+      note
+      monthlyLimit
+      cancelAfter
+      account {
+        id
+        displayName
+        mask
+        type
+      }
+      subaccount {
+        id
+        name
+        displayName
+      }
+      bills {
+        id
+        name
+        amount
+        frequency
+        frequencyInterval
+        anchorDate
+      }
+      user {
+        id
+        firstName
+      }
+"""
+
+Q_CARDS = """query CardsList {
+  currentUser {
+    id
+    debitCards {%s    }
+    virtualDebitCards {%s    }
+    activePhysicalDebitCard: activePhysicalCard(type: DEBIT) {%s    }
+    activePhysicalCreditCard: activePhysicalCard(type: CREDIT) {%s    }
+  }
+}
+""" % ((_CARD_FIELDS,) * 4)
+
+M_ATTACH_CARD_TO_BILL = """mutation AttachVirtualDebitCardToBill($input: AttachVirtualDebitCardToBillInput!) {
+  attachVirtualDebitCardToBill(input: $input) {
+    result {
+      id
+      name
+      reassignmentRule {
+        id
+        debitCard {
+          id
+          name
+          lastFour
+          status
+          frozenStatus
+        }
+      }
+    }
+  }
+}
+"""
+
+M_CANCEL_CARD = """mutation CancelDebitCard($input: CancelDebitCardInput!) {
+  cancelDebitCard(input: $input) {
+    result {
+      id
+      name
+      lastFour
+      status
+      frozenStatus
+    }
+  }
+}
+"""
+
+M_UPDATE_VIRTUAL_CARD = """mutation UpdateVirtualDebitCard($input: UpdateVirtualDebitCardInput!) {
+  updateVirtualDebitCard(input: $input) {
+    result {
+      id
+      name
+      lastFour
+      status
+      subaccount {
+        id
+        name
+        displayName
+      }
+    }
+  }
+}
+"""

@@ -61,8 +61,15 @@ Do not pass `--skip-check` or `--force` unless they asked, and you have said wha
 - Pay one occurrence: `crew bills pay-occurrence ... --date YYYY-MM-DD`. This mutation was verified live. The date matters. Read the bill's next due date before you choose it.
 - Already on that bill: no-op, exit 0. Already on a different bill: exit 4. Dry-run `bills unassign`, then unassign with `--yes` only if they want it detached, then attach again.
 - `bills create` is a dry run first, then `--yes` once the person has agreed to the name, amount, schedule, and match rule. It refuses a duplicate exact name (exit 4). A yearly bill is `--frequency monthly --interval 12`. Use a tight match range so unrelated purchases from the same merchant do not match. It attaches no card.
+- `bills attach-card '<bill>' <card>` sets the card on a bill. The card is its last 4 digits, its name, or `id:<id>` (read `crew cards list` first). Dry-run, show the bill's current card, then `--yes`. Already attached: no-op. Only an ACTIVATED card can be attached.
 - `bills delete` is exact name only, and it is not reversible from this CLI. Dry-run, quote the name and the reserved amount, and wait for a yes that includes the bill name.
 - `bills update` merges into the current rule. Dry-run and show the merged rule before `--yes`. This write was not confirmed live.
+
+### Cards
+
+- `crew cards list --json` shows every card with its status, debit or credit, virtual or physical, pocket, and attached bills. Deactivated cards are hidden unless `--all`.
+- `cards cancel <card>` is permanent. Dry-run first. It is refused (exit 4) while a bill is attached; move the bill with `bills attach-card` instead of passing `--force`. Do not pass `--force` unless the person asked and you have said which bills lose their card. A card that is already deactivating or deactivated is a no-op.
+- `cards update <card> --pocket <pocket>` moves a virtual card to another pocket. It sends only the card id and the pocket id, so name, color, and limits are not touched. Physical cards are refused (exit 2).
 
 ### Pocket plan
 
@@ -88,6 +95,8 @@ These repeats are not safe to force:
 - `plan create` when one exists (exit 4). Use `plan set`.
 - `bills delete` (a second `--yes` is a second delete attempt).
 - `bills create` with `--allow-duplicate` (a second `--yes` makes a second bill).
+- `cards update` and `bills attach-card` when the card is already there: no-op, exit 0.
+- `cards cancel` (a second `--yes` on a card that is still deactivating is a no-op, but a cancelled card cannot be brought back from this CLI).
 
 ## Output and exit codes
 

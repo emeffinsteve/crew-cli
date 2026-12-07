@@ -987,3 +987,64 @@ PaycheckFundingPlanDetails:
       evidence: tested
   example:
     cli: crew income list --json
+
+CardsList:
+  summary: Reads every card on the account for crew cards list. It is also the lookup behind cards cancel, cards update, and bills attach-card. It selects each card's status, type, form factor, pocket, and attached bills.
+  arguments:
+    - name: (none)
+      type: ""
+      required: "No"
+      description: This document takes no variables. It selects debitCards, virtualDebitCards, and the active physical debit and credit cards from currentUser.
+      evidence: tested
+  example:
+    cli: crew cards list --all --json
+
+AttachVirtualDebitCardToBill:
+  summary: Sets the card on a bill's match rule. crew bills attach-card sends it, dry run first. This CLI has used it live.
+  arguments:
+    - name: input.billId
+      type: ID!
+      required: "Yes"
+      description: The bill.
+      evidence: tested
+    - name: input.debitCardId
+      type: ID!
+      required: "Yes"
+      description: The card. Only an ACTIVATED card is sent by this CLI.
+      evidence: tested
+  example:
+    cli: |
+      crew bills attach-card 'Streaming Plus' 4242
+
+CancelDebitCard:
+  summary: Cancels a card. crew cards cancel sends it, dry run first. The card goes to DEACTIVATING, then DEACTIVATED. This CLI has used it live.
+  before:
+    - label: Attached bills
+      text: The CLI refuses a card that still has a bill attached unless you pass --force.
+      evidence: tested
+  arguments:
+    - name: input.debitCardId
+      type: ID!
+      required: "Yes"
+      description: Encoded id of the card to cancel.
+      evidence: official
+  example:
+    cli: |
+      crew cards cancel 7777
+
+UpdateVirtualDebitCard:
+  summary: Updates a virtual card. crew cards update sends only the card id and the pocket id. This CLI has used it live.
+  arguments:
+    - name: input.debitCardId
+      type: ID!
+      required: "Yes"
+      description: The card.
+      evidence: tested
+    - name: input.subaccountId
+      type: ID
+      required: "No"
+      description: The pocket the card is pinned to. The CLI always sends it.
+      evidence: tested
+  example:
+    cli: |
+      crew cards update 4242 --pocket Spending

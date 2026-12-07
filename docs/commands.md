@@ -14,13 +14,15 @@ Global flags:
 | `--yes` | write verbs | Send the mutation. Without it, nothing is sent |
 | `--dry-run` | write verbs | Same as the default. Mutually exclusive with `--yes` |
 
+Flags must be written in full: `--y` is an error, not `--yes`. This keeps a typo from sending a write.
+
 `--json` on the resource itself (`crew pockets --json list`) is not accepted. Use `crew pockets list --json` or `crew --json pockets list`.
 
-Exit codes: `0` ok, `1` network or API error, `2` usage, `3` not logged in or session rejected, `4` refused by a safeguard (duplicate transfer, transaction already on another bill, plan already exists, confirm-name mismatch is usage/2).
+Exit codes: `0` ok, `1` network or API error, `2` usage, `3` not logged in or session rejected, `4` refused by a safeguard (duplicate transfer, transaction already on another bill, plan already exists, confirm-name mismatch is usage/2; also a card that still has a bill, is not activated, or is deactivated for `cards update`, and a physical card for `bills attach-card`).
 
 Amounts on the CLI are dollars: `200`, `123.45`, `$123.45`. The API uses cents. Zero is rejected except where a target balance of zero is meaningful (`pockets set --to 0`).
 
-Names: `--pocket`, `--bill`, `--from`, and `--to` take a name or an id. Exact name wins, then a unique substring. An ambiguous name lists the candidates and exits 2. A value that looks like a Relay id is treated as an id. Prefix `id:` to force that. Write dry-runs that are given ids do not need the network.
+Names: `--pocket`, `--bill`, `--from`, and `--to` take a name or an id. Cards (`cards cancel`, `cards update`, `bills attach-card`) take the last 4 digits, a name, or an id. Exact name wins, then a unique substring. An ambiguous name lists the candidates and exits 2. A value that looks like a Relay id is treated as an id. Prefix `id:` to force that. Older write dry-runs that are given ids do not need the network. The card verbs (`cards cancel`, `cards update`, `bills attach-card`) always read your cards (and bills) first, even in a dry run.
 
 Environment:
 
@@ -247,6 +249,15 @@ crew bills create --name 'Gym Annual' --amount 99.00 --anchor-date 2027-03-15 \
 
 With no match flags the rule is empty: no match text or range is set. Add one later with `bills update`.
 
+### bills attach-card
+
+Attach a card to a bill (`attachVirtualDebitCardToBill`). `crew bills attach-card <bill> <card>`. The bill is a name or id. The card is its last 4 digits, its name, or `id:<id>`; see `crew cards list`. Dry run by default: it reads your bills and cards (read-only calls), prints the exact variables (`billId`, `debitCardId`) and the bill's current card, and sends nothing. The bill already using that card is a no-op. A card that is not `ACTIVATED`, or a physical card, is refused with exit 4. Used live with virtual cards, debit and credit (December 2026).
+
+```bash
+crew bills attach-card 'Streaming Plus' 4242
+crew bills attach-card 'Streaming Plus' 'Bills Card' --yes
+```
+
 ### bills update
 
 Edit amount, name, schedule, or the match rule. Omitted fields stay as they are. Match flags merge into the current rule. Min above max exits 2. Dry run by default. Not confirmed live.
@@ -279,6 +290,53 @@ Archive a bill (`deleteBill`). Exact name only (straight and curly apostrophes c
 ```bash
 crew bills delete --bill 'Streaming Plus'
 crew bills delete --bill 'Electric Co' --yes
+```
+
+## cards
+
+Cards on your account: debit and credit, virtual and physical. A card is picked by its last 4 digits, its name (exact name wins, then a unique substring), or `id:<id>`. The pick looks at every card, deactivated ones included, so a deactivated card never silently resolves to a different active one. More than one match lists the candidates and exits 2; pass `id:<id>` then. The write verbs read your cards first (read-only calls), even in a dry run.
+
+### cards list
+
+Read-only. Name, last 4, status, type (`debit` or `credit`), form (`virtual`, `physical`, `single_use`), pocket, and attached bills. Deactivated and deactivating cards are hidden unless you pass `--all`. The pocket is the one a virtual card is pinned to; `-` means it spends from its account's main pocket.
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--all` | no | Include deactivated and deactivating cards |
+
+```bash
+crew cards list
+crew cards list --all --json
+```
+
+`--json` gives `count`, `hidden_inactive`, and `cards`: `id`, `name`, `last_four`, `status`, `frozen_status`, `type`, `form_factor`, `pocket`, `pocket_id`, `owner`, `owner_id`, `account_id`, `account`, `account_mask`, `monthly_limit`, `cancel_after`, `expires`, `note`, and `bills` (`id`, `name`). Crew does not return a card's creation date or last use, so this command cannot show them.
+
+### cards cancel
+
+Cancel a card (`cancelDebitCard`). `crew cards cancel <card>`. Permanent. Dry run by default. Refused with exit 4 while a bill is attached to the card, unless you pass `--force`; move the bill first with `bills attach-card`. The command checks that Crew's reply shows the card deactivating or deactivated. A card that is already deactivating or deactivated is a no-op. The card goes to `DEACTIVATING`, then `DEACTIVATED`. Used live (December 2026).
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--force` | no | Cancel even though a bill is attached |
+| `--yes` | no | Execute |
+
+```bash
+crew cards cancel 7777
+crew cards cancel 'Old Gym Card' --yes
+```
+
+### cards update
+
+Move a virtual card to another pocket (`updateVirtualDebitCard`). `crew cards update <card> --pocket <pocket>`. It sends only `debitCardId` and `subaccountId`, so the card's name, color, monthly limit, and cancel-after date are left alone. A physical card is refused with exit 2 and a deactivated one with exit 4. The pocket must be on your spend account (a pocket on another household member's account is refused with exit 2). A card already in that pocket is a no-op. The command checks that Crew's reply shows the new pocket. Dry run by default. Used live (December 2026).
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--pocket` | yes | Pocket name or id (see `crew pockets list`) |
+| `--yes` | no | Execute |
+
+```bash
+crew cards update 4242 --pocket Spending
+crew cards update 'Streaming' --pocket Groceries --yes
 ```
 
 ## plan

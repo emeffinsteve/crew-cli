@@ -95,6 +95,7 @@ These repeats are not safe to force:
 - `plan create` when one exists (exit 4). Use `plan set`.
 - `bills delete` (a second `--yes` is a second delete attempt).
 - `bills create` with `--allow-duplicate` (a second `--yes` makes a second bill).
+- `cards update` and `bills attach-card` when the card is already there: no-op, exit 0.
 - `cards cancel` (a second `--yes` on a card that is still deactivating is a no-op, but a cancelled card cannot be brought back from this CLI).
 
 ## Output and exit codes

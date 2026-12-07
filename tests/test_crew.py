@@ -31,7 +31,7 @@ GIFT1, GIFT2, BILLPK = mkid("Subaccount", 5), mkid("Subaccount", 6), mkid("Subac
 RILEY_SAVE = mkid("Subaccount", 8)
 B_ELEC, B_NET, B_WATER, B_NET2 = (mkid("Bill", i) for i in (1, 2, 3, 4))
 TXN1, TXN2 = mkid("CashTransaction", 1), mkid("CashTransaction", 2)
-C_BILLS, C_SPEND, C_OLD, C_PHYS, C_DEAD, C_DUP = (mkid("DebitCard", i) for i in range(1, 7))
+C_BILLS, C_SPEND, C_OLD, C_PHYS, C_DEAD, C_DUP, C_NEW = (mkid("DebitCard", i) for i in range(1, 8))
 ALLOC_GROC, ALLOC_VAC, FP1 = mkid("Allocation", 1), mkid("Allocation", 2), mkid("FundingPlan", 1)
 
 
@@ -915,6 +915,7 @@ class TestCards(Base):
         bills = next(c for c in d["cards"] if c["last_four"] == "1111")
         self.assertEqual((bills["type"], bills["form_factor"], bills["pocket"]), ("credit", "virtual", "Groceries"))
         self.assertEqual([b["name"] for b in bills["bills"]], ["Electric Co"])
+        self.assertEqual(bills["owner"], "Casey")
         phys = next(c for c in d["cards"] if c["last_four"] == "4444")
         self.assertEqual((phys["form_factor"], phys["pocket"]), ("physical", None))
         code, out, _ = self.run_cli("cards", "list", "--all", "--json")
@@ -984,7 +985,8 @@ class TestCards(Base):
         for argv in (("cards", "cancel", "1111", "--y", "--f"), ("cards", "cancel", "3333", "--y"),
                      ("cards", "update", "3333", "--pocket", "Groceries", "--y"),
                      ("bills", "attach-card", "Internet Co", "1111", "--y"),
-                     ("bills", "create", "--name", "X", "--amount", "1", "--anchor-date", "2031-01-01", "--y")):
+                     ("bills", "create", "--name", "X", "--amount", "1", "--anchor-date", "2031-01-01", "--y"),
+                     ("--js", "cards", "list"), ("login", "--sms", "123456")):
             code, _, err = self.run_cli(*argv)
             self.assertEqual(code, 2, argv)
         self.assertEqual(self.gql_calls(), [])
@@ -1005,8 +1007,13 @@ class TestCards(Base):
         code, _, err = self.run_cli("cards", "cancel", "2222")
         self.assertEqual(code, 2)
         self.assertIn("ambiguous", err)
-        code, _, err = self.run_cli("cards", "cancel", "Spending")
+        code, out, err = self.run_cli("cards", "cancel", "Spending", "--json")
+        self.assertEqual(code, 0, err)  # the exact name wins over the substring match
+        self.assertEqual(json.loads(out)["variables"]["input"]["debitCardId"], C_SPEND)
+        self.fake.cards_override = [self.fake._card(C_NEW, "2024", "7777")]
+        code, out, err = self.run_cli("cards", "cancel", "2024", "--json")  # a name that looks like last 4
         self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["variables"]["input"]["debitCardId"], C_NEW)
 
     def test_update_moves_pocket_with_only_two_fields(self):
         code, out, _ = self.run_cli("cards", "update", "3333", "--pocket", "Groceries", "--json")
@@ -1022,6 +1029,16 @@ class TestCards(Base):
         sent = self.sent("UpdateVirtualDebitCard")
         self.assertEqual(sent[0]["variables"], {"input": {"debitCardId": C_OLD, "subaccountId": GROC}})
 
+    def test_update_for_a_card_on_another_account_still_only_uses_spend_account_pockets(self):
+        other = self.fake._card(C_OLD, "Old Gym", "3333", pocket=(VAC, "Vacation"))
+        other["account"]["id"] = A3
+        self.fake.cards_override = [other]
+        code, out, _ = self.run_cli("cards", "update", "3333", "--pocket", "Groceries", "--json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out)["variables"]["input"]["subaccountId"], GROC)
+        code, _, _ = self.run_cli("cards", "update", "3333", "--pocket", "Riley Savings", "--yes")
+        self.assertEqual(code, 2)
+
     def test_update_refuses_a_pocket_outside_the_spend_account(self):
         for ref in ("Riley Savings", "id:" + RILEY_SAVE):
             code, _, err = self.run_cli("cards", "update", "3333", "--pocket", ref, "--yes")
@@ -1029,21 +1046,28 @@ class TestCards(Base):
         self.assertEqual(self.sent("UpdateVirtualDebitCard"), [])
 
     def test_mutations_must_confirm_the_requested_change(self):
+        def fails(*argv):
+            code, _, err = self.run_cli(*argv, "--yes")
+            self.assertEqual(code, 1, argv)
+            self.assertIn("did not confirm", err)
         self.fake.op_UpdateVirtualDebitCard = lambda v: ok({"updateVirtualDebitCard": {"result": {
             "id": v["input"]["debitCardId"], "subaccount": {"id": CHK, "name": "Checking"}}}})
-        code, _, err = self.run_cli("cards", "update", "3333", "--pocket", "Groceries", "--yes")
-        self.assertEqual(code, 1)
-        self.assertIn("did not confirm", err)
+        fails("cards", "update", "3333", "--pocket", "Groceries")
+        self.fake.op_UpdateVirtualDebitCard = lambda v: ok({"updateVirtualDebitCard": {"result": {
+            "id": C_SPEND, "subaccount": {"id": v["input"]["subaccountId"], "name": "Groceries"}}}})
+        fails("cards", "update", "3333", "--pocket", "Groceries")
         self.fake.op_CancelDebitCard = lambda v: ok({"cancelDebitCard": {"result": {
             "id": v["input"]["debitCardId"], "status": "ACTIVATED"}}})
-        code, _, err = self.run_cli("cards", "cancel", "3333", "--yes")
-        self.assertEqual(code, 1)
-        self.assertIn("did not confirm", err)
+        fails("cards", "cancel", "3333")
+        self.fake.op_CancelDebitCard = lambda v: ok({"cancelDebitCard": {"result": {
+            "id": C_SPEND, "status": "DEACTIVATING"}}})
+        fails("cards", "cancel", "3333")
         self.fake.op_AttachVirtualDebitCardToBill = lambda v: ok({"attachVirtualDebitCardToBill": {"result": {
             "id": B_ELEC, "reassignmentRule": {"debitCard": {"id": v["input"]["debitCardId"]}}}}})
-        code, _, err = self.run_cli("bills", "attach-card", "Internet Co", "1111", "--yes")
-        self.assertEqual(code, 1)
-        self.assertIn("did not confirm", err)
+        fails("bills", "attach-card", "Internet Co", "1111")
+        self.fake.op_AttachVirtualDebitCardToBill = lambda v: ok({"attachVirtualDebitCardToBill": {"result": {
+            "id": v["input"]["billId"], "reassignmentRule": {"debitCard": {"id": C_SPEND}}}}})
+        fails("bills", "attach-card", "Internet Co", "1111")
 
     def test_attach_card_by_bill_id_missing_from_the_overview(self):
         other = mkid("Bill", 77)
@@ -1071,7 +1095,7 @@ class TestCards(Base):
         d = json.loads(out)
         self.assertTrue(d["dry_run"])
         self.assertEqual(d["variables"], {"input": {"billId": B_NET, "debitCardId": C_BILLS}})
-        self.assertEqual(d["current_card"], "none")
+        self.assertEqual(d["current_card_label"], "none")
         self.assertEqual(self.sent("AttachVirtualDebitCardToBill"), [])
         code, out, _ = self.run_cli("bills", "attach-card", "Internet Co", "Core Bills", "--yes")
         self.assertEqual(code, 0, out)
@@ -1092,14 +1116,17 @@ class TestCards(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("no-op", out)
         code, out, _ = self.run_cli("bills", "attach-card", "Internet Co", "2222", "--json")
-        self.assertEqual(json.loads(out)["current_card"], "Core Bills \u2022\u20221111")
+        self.assertEqual(json.loads(out)["current_card_label"], "Core Bills \u2022\u20221111")
         self.assertEqual(self.sent("AttachVirtualDebitCardToBill"), [])
         code, _, err = self.run_cli("bills", "attach-card", "Nope Bill", "1111", "--yes")
         self.assertEqual(code, 2)
-        self.fake.cards_override = [self.fake._card(C_DEAD, "Old Gym", "3333", status="DEACTIVATED")]
-        code, _, err = self.run_cli("bills", "attach-card", "Internet Co", "3333", "--yes")
-        self.assertEqual(code, 4)
-        self.assertIn("DEACTIVATED", err)
+        self.fake.cards_override = [self.fake._card(C_DEAD, "Old Gym", "3333", status="DEACTIVATED"),
+                                    self.fake._card(C_NEW, "Waiting", "6666", status="PENDING_ACTIVATION"),
+                                    self.fake._card(C_PHYS, "Wallet", "4444", ff="PHYSICAL")]
+        for ref, word in (("3333", "DEACTIVATED"), ("6666", "PENDING_ACTIVATION"), ("4444", "physical")):
+            code, _, err = self.run_cli("bills", "attach-card", "Internet Co", ref, "--yes")
+            self.assertEqual(code, 4, ref)
+            self.assertIn(word, err)
         self.assertEqual(self.sent("AttachVirtualDebitCardToBill"), [])
         code, _, err = self.run_cli("bills", "attach-card", "Internet Co")
         self.assertEqual(code, 2)

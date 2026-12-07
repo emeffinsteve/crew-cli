@@ -1258,10 +1258,12 @@ def cards_cancel(args):
     card = ops.resolve_card(args.card, ops.load_cards(client))
     label = ops.card_label(card)
     if ops.card_is_inactive(card):
-        return emit(args, {"ok": True, "noop": True, "reason": f"card is already {card['status']}", "card": card},
+        return emit(args, {"ok": True, "noop": True, "reason": f"card is already {card['status']}", "card": card,
+                           "card_label": label},
                     f"{label} is already {card['status']} (no-op).")
     bills = card["bills"]
-    note = {"card": f"{label} [{card['status']}, {card['type']}, {card['form_factor']}] pocket {card['pocket'] or '-'}"}
+    note = {"card_label": f"{label} [{card['status']}, {card['type']}, {card['form_factor']}] "
+                          f"pocket {card['pocket'] or '-'} owner {card['owner'] or '-'}"}
     if bills:
         names = ", ".join(b["name"] or b["id"] for b in bills)
         if not args.force:
@@ -1299,9 +1301,11 @@ def cards_update(args):
     spend_id = ops.load_spend_account_id(client)
     mine = [p for p in pockets if p.get("name") and p.get("account_id") == spend_id]
     pocket = ops.resolve(args.pocket, mine, "pocket", "crew pockets list --name <X>")
-    note = {"card": label, "from_pocket": card["pocket"] or "-", "to_pocket": pocket["name"]}
+    note = {"card_label": f"{label} owner {card['owner'] or '-'}", "from_pocket": card["pocket"] or "-",
+            "to_pocket": pocket["name"]}
     if card["pocket_id"] == pocket["id"]:
-        return emit(args, {"ok": True, "noop": True, "reason": "card is already in that pocket", "card": card},
+        return emit(args, {"ok": True, "noop": True, "reason": "card is already in that pocket", "card": card,
+                           "card_label": label},
                     f"{label} is already in {pocket['name']} (no-op).")
     plan = ops.op_plan("UpdateVirtualDebitCard", Q.M_UPDATE_VIRTUAL_CARD,
                        {"input": {"debitCardId": card["id"], "subaccountId": pocket["id"]}},
@@ -1336,13 +1340,17 @@ def bills_attach_card(args):
     if ops.card_is_inactive(card) or (card["status"] or "").upper() != "ACTIVATED":
         raise CrewError(f"{label} is {card['status']}; only an ACTIVATED card can be attached to a bill.",
                         code="card_not_active", exit_code=C.EXIT_REFUSED, hint="crew cards list")
+    if card["form_factor"] == "physical":
+        raise CrewError(f"{label} is a physical card; attachVirtualDebitCardToBill is for virtual cards.",
+                        code="card_not_virtual", exit_code=C.EXIT_REFUSED, hint="crew cards list")
     cur_id = (((bill.get("rule") or {}).get("debitCard")) or {}).get("id")
     cur = next((c for c in cards if c["id"] == cur_id), None)
     if cur_id == card["id"]:
-        return emit(args, {"ok": True, "noop": True, "reason": "card already attached", "bill": bill["name"], "card": card},
+        return emit(args, {"ok": True, "noop": True, "reason": "card already attached", "bill_name": bill["name"],
+                           "card": card, "card_label": label},
                     f"{bill['name']} already uses {label} (no-op).")
-    note = {"bill": bill["name"], "card": label,
-            "current_card": ops.card_label(cur) if cur else ("an unknown card" if cur_id else "none")}
+    note = {"bill_name": bill["name"], "card_label": f"{label} owner {card['owner'] or '-'}",
+            "current_card_label": ops.card_label(cur) if cur else ("an unknown card" if cur_id else "none")}
     if card["frozen_status"] not in (None, "UNFROZEN"):
         note["warning"] = f"card is {card['frozen_status']}"
     plan = ops.op_plan("AttachVirtualDebitCardToBill", Q.M_ATTACH_CARD_TO_BILL,
@@ -1362,7 +1370,7 @@ def bills_attach_card(args):
 
 # ------------------------------------------------------------------ tree
 def build_parser() -> P:
-    root = P(prog="crew", example="crew pockets list",
+    root = P(prog="crew", example="crew pockets list", allow_abbrev=False,
              formatter_class=argparse.RawDescriptionHelpFormatter,
              description="Unofficial command-line client for Crew (trycrew.com), "
                          "maintained by Steve Taylor. Reads by default; every "
@@ -1398,7 +1406,8 @@ State: ~/.crew-api (override with CREW_HOME).""")
     cp, wp = [common_parent()], [common_parent(), write_parent()]
 
     def resource(name, help_, example, examples):
-        p = res.add_parser(name, help=help_, example=example, formatter_class=argparse.RawDescriptionHelpFormatter,
+        p = res.add_parser(name, help=help_, example=example, allow_abbrev=False,
+                           formatter_class=argparse.RawDescriptionHelpFormatter,
                            description=help_, epilog="Examples:\n" + "\n".join("  " + e for e in examples))
         return p.add_subparsers(dest="verb", required=True, parser_class=P, metavar="<verb>")
 
@@ -1413,7 +1422,7 @@ State: ~/.crew-api (override with CREW_HOME).""")
 
     login = res.add_parser(
         "login", help="Log in (SMS, then email) in one command.",
-        example=LOGIN_EXAMPLE, parents=cp,
+        example=LOGIN_EXAMPLE, parents=cp, allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Log in with the SMS code, then the email code.\n\n"
                     "On a terminal, missing values are prompted (codes are hidden). "

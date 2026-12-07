@@ -615,6 +615,8 @@ def card_row(c: dict) -> dict:
         "form_factor": (c.get("formFactor") or "").lower() or None,
         "pocket": sub.get("displayName") or sub.get("name"),
         "pocket_id": sub.get("id"),
+        "owner": (c.get("user") or {}).get("firstName"),
+        "owner_id": (c.get("user") or {}).get("id"),
         "account_id": acct.get("id"),
         "account": acct.get("displayName"),
         "account_mask": acct.get("mask"),
@@ -668,8 +670,7 @@ def resolve_card(ref: str, cards: list[dict]) -> dict:
             return hits[0]
         if hits:
             _ambiguous_card(ref, hits)
-        raise CrewError(f"No card ends in {digits}.", code="not_found", exit_code=EXIT_USAGE,
-                        hint="crew cards list --all")
+        # no card ends in these digits: fall through, a card could be named "2024"
     ql = q.casefold()
     exact = [c for c in cards if (c.get("name") or "").casefold() == ql]
     hits = exact or [c for c in cards if ql in (c.get("name") or "").casefold()]
@@ -680,6 +681,8 @@ def resolve_card(ref: str, cards: list[dict]) -> dict:
     names = [c.get("name") or "" for c in cards if c.get("name")]
     close = difflib.get_close_matches(q, names, n=5, cutoff=0.5)
     sug = f" Closest: {', '.join(repr(x) for x in close)}." if close else ""
+    if re.fullmatch(r"\d{4}", digits):
+        sug = f" No card ends in {digits}." + sug
     raise CrewError(f"No card matches {ref!r}.{sug}", code="not_found", exit_code=EXIT_USAGE,
                     hint="crew cards list --all   # then pass the last 4 digits, the name, or id:<id>")
 

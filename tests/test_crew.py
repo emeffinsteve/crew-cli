@@ -289,7 +289,7 @@ class Fake:
                 "user": {"id": "u1", "firstName": "Casey"}}
 
     def op_CardsList(self, v):
-        bills_card = self._card(C_BILLS, "Core Bills", "1111", ctype="CREDIT", pocket=(GROC, "Groceries"),
+        bills_card = self._card(C_BILLS, "Bills Card", "1111", ctype="CREDIT", pocket=(GROC, "Groceries"),
                                 bills=[(B_ELEC, "Electric Co")])
         spend = self._card(C_SPEND, "Spending", "2222", pocket=(CHK, "Checking"))
         old = self._card(C_OLD, "Old Gym", "3333", pocket=(VAC, "Vacation"))
@@ -302,7 +302,7 @@ class Fake:
 
     def op_AttachVirtualDebitCardToBill(self, v):
         i = v["input"]
-        card = {"id": i["debitCardId"], "name": "Core Bills", "lastFour": "1111", "status": "ACTIVATED",
+        card = {"id": i["debitCardId"], "name": "Bills Card", "lastFour": "1111", "status": "ACTIVATED",
                 "frozenStatus": "UNFROZEN"}
         return ok({"attachVirtualDebitCardToBill": {"result": {
             "id": i["billId"], "name": "Internet Co", "reassignmentRule": {"id": "r1", "debitCard": card}}}})
@@ -924,7 +924,7 @@ class TestCards(Base):
     def test_list_text_table(self):
         code, out, _ = self.run_cli("cards", "list")
         self.assertEqual(code, 0, out)
-        self.assertIn("Core Bills", out)
+        self.assertIn("Bills Card", out)
         self.assertIn("1111", out)
         self.assertIn("credit", out)
         self.assertIn("Electric Co", out)
@@ -1097,9 +1097,9 @@ class TestCards(Base):
         self.assertEqual(d["variables"], {"input": {"billId": B_NET, "debitCardId": C_BILLS}})
         self.assertEqual(d["current_card_label"], "none")
         self.assertEqual(self.sent("AttachVirtualDebitCardToBill"), [])
-        code, out, _ = self.run_cli("bills", "attach-card", "Internet Co", "Core Bills", "--yes")
+        code, out, _ = self.run_cli("bills", "attach-card", "Internet Co", "Bills Card", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertIn("attached card Core Bills", out)
+        self.assertIn("attached card Bills Card", out)
         sent = self.sent("AttachVirtualDebitCardToBill")
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["variables"], {"input": {"billId": B_NET, "debitCardId": C_BILLS}})
@@ -1116,7 +1116,7 @@ class TestCards(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("no-op", out)
         code, out, _ = self.run_cli("bills", "attach-card", "Internet Co", "2222", "--json")
-        self.assertEqual(json.loads(out)["current_card_label"], "Core Bills \u2022\u20221111")
+        self.assertEqual(json.loads(out)["current_card_label"], "Bills Card \u2022\u20221111")
         self.assertEqual(self.sent("AttachVirtualDebitCardToBill"), [])
         code, _, err = self.run_cli("bills", "attach-card", "Nope Bill", "1111", "--yes")
         self.assertEqual(code, 2)

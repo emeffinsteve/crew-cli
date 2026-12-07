@@ -254,8 +254,8 @@ With no match flags the rule is empty: no match text or range is set. Add one la
 Attach a card to a bill (`attachVirtualDebitCardToBill`). `crew bills attach-card <bill> <card>`. The bill is a name or id. The card is its last 4 digits, its name, or `id:<id>`; see `crew cards list`. Dry run by default: it reads your bills and cards (read-only calls), prints the exact variables (`billId`, `debitCardId`) and the bill's current card, and sends nothing. The bill already using that card is a no-op. A card that is not `ACTIVATED`, or a physical card, is refused with exit 4. Used live with virtual cards, debit and credit (December 2026).
 
 ```bash
-crew bills attach-card 'Streaming Plus' 3924
-crew bills attach-card 'Streaming Plus' 'Core Bills' --yes
+crew bills attach-card 'Streaming Plus' 4242
+crew bills attach-card 'Streaming Plus' 'Bills Card' --yes
 ```
 
 ### bills update
@@ -321,7 +321,7 @@ Cancel a card (`cancelDebitCard`). `crew cards cancel <card>`. Permanent. Dry ru
 | `--yes` | no | Execute |
 
 ```bash
-crew cards cancel 9217
+crew cards cancel 7777
 crew cards cancel 'Old Gym Card' --yes
 ```
 
@@ -335,7 +335,7 @@ Move a virtual card to another pocket (`updateVirtualDebitCard`). `crew cards up
 | `--yes` | no | Execute |
 
 ```bash
-crew cards update 3924 --pocket Spending
+crew cards update 4242 --pocket Spending
 crew cards update 'Streaming' --pocket Groceries --yes
 ```
 

@@ -1554,8 +1554,8 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p.add_argument("--account", help="account id to create the bill on (default: your spend account)")
     p.add_argument("--allow-duplicate", action="store_true", help="allow a second bill with the same exact name")
     p = verb(b, "attach-card", bills_attach_card, "Attach a card to a bill (attachVirtualDebitCardToBill).",
-             "crew bills attach-card 'Streaming Plus' 3924",
-             ["crew bills attach-card 'Streaming Plus' 3924", "crew bills attach-card 'Streaming Plus' 'Core Bills' --yes"],
+             "crew bills attach-card 'Streaming Plus' 4242",
+             ["crew bills attach-card 'Streaming Plus' 4242", "crew bills attach-card 'Streaming Plus' 'Bills Card' --yes"],
              parents=wp, notes="Dry run by default: prints the exact mutation variables and the bill's current card, "
                                "and sends nothing. The bill is a name or id; the card is its last 4 digits, "
                                "its name, or id:<id> (see: crew cards list). Only an ACTIVATED card can be attached. "
@@ -1589,14 +1589,14 @@ State: ~/.crew-api (override with CREW_HOME).""")
     # autopilot
     # cards
     cd = resource("cards", "Cards: list, move a virtual card to another pocket, cancel.", "crew cards list",
-                  ["crew cards list", "crew cards update 3924 --pocket Spending", "crew cards cancel 9217"])
+                  ["crew cards list", "crew cards update 4242 --pocket Spending", "crew cards cancel 7777"])
     p = verb(cd, "list", cards_list, "List cards: name, last 4, status, debit or credit, virtual or physical, pocket, bills.",
              "crew cards list --all --json", ["crew cards list", "crew cards list --all --json"],
              notes="Deactivated and deactivating cards are hidden unless you pass --all. 'Pocket' is the pocket a "
                    "virtual card is pinned to; '-' means it spends from its account's main pocket.")
     p.add_argument("--all", action="store_true", help="include deactivated and deactivating cards")
     p = verb(cd, "cancel", cards_cancel, "Cancel a card (cancelDebitCard). Permanent.",
-             "crew cards cancel 9217", ["crew cards cancel 9217", "crew cards cancel 'Old Gym Card' --yes"],
+             "crew cards cancel 7777", ["crew cards cancel 7777", "crew cards cancel 'Old Gym Card' --yes"],
              parents=wp, notes="Dry run by default: prints the exact mutation and sends nothing. Refused (exit 4) "
                                "while a bill is attached to the card, unless you pass --force. A card that is "
                                "already deactivating or deactivated is a no-op. The card is its last 4 digits, "
@@ -1604,7 +1604,7 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p.add_argument("card", help="card last 4 digits, name, or id")
     p.add_argument("--force", action="store_true", help="cancel even though a bill is attached to the card")
     p = verb(cd, "update", cards_update, "Move a virtual card to another pocket (updateVirtualDebitCard).",
-             "crew cards update 3924 --pocket Spending", ["crew cards update 3924 --pocket Spending",
+             "crew cards update 4242 --pocket Spending", ["crew cards update 4242 --pocket Spending",
                                                           "crew cards update 'Streaming' --pocket Groceries --yes"],
              parents=wp, notes="Dry run by default. Sends only debitCardId and subaccountId, so the card's name, "
                                "color, limit and cancel-after date are not touched. Virtual cards only. "

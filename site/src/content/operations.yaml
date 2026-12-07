@@ -1014,7 +1014,7 @@ AttachVirtualDebitCardToBill:
       evidence: tested
   example:
     cli: |
-      crew bills attach-card 'Streaming Plus' 3924
+      crew bills attach-card 'Streaming Plus' 4242
 
 CancelDebitCard:
   summary: Cancels a card. crew cards cancel sends it, dry run first. The card goes to DEACTIVATING, then DEACTIVATED. This CLI has used it live.
@@ -1030,7 +1030,7 @@ CancelDebitCard:
       evidence: official
   example:
     cli: |
-      crew cards cancel 9217
+      crew cards cancel 7777
 
 UpdateVirtualDebitCard:
   summary: Updates a virtual card. crew cards update sends only the card id and the pocket id. This CLI has used it live.
@@ -1047,4 +1047,4 @@ UpdateVirtualDebitCard:
       evidence: tested
   example:
     cli: |
-      crew cards update 3924 --pocket Spending
+      crew cards update 4242 --pocket Spending

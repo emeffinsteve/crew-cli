@@ -1277,8 +1277,8 @@ def cards_cancel(args):
         return show_plan(args, plan, note)
     data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
     res = (data.get("cancelDebitCard") or {}).get("result") or {}
-    if not res.get("id"):
-        raise CrewError("Crew returned no card for cancelDebitCard. Check `crew cards list --all` before retrying.",
+    if res.get("id") != card["id"] or (res.get("status") or "").upper() not in ops.INACTIVE_CARD_STATUSES:
+        raise CrewError("Crew did not confirm the cancellation. Check `crew cards list --all` before retrying.",
                         code="no_result", exit_code=1, hint="crew cards list --all")
     emit(args, {"ok": True, "executed": True, "result": res},
          f"cancelled card {label}: status {res.get('status')}")
@@ -1296,7 +1296,9 @@ def cards_update(args):
         raise CrewError(f"{label} is {card['status']}; it cannot be moved.", code="inactive",
                         exit_code=C.EXIT_REFUSED, hint="crew cards list")
     _, pockets = ops.load_pockets(client)
-    pocket = ops.resolve(args.pocket, [p for p in pockets if p.get("name")], "pocket", "crew pockets list --name <X>")
+    spend_id = ops.load_spend_account_id(client)
+    mine = [p for p in pockets if p.get("name") and p.get("account_id") == spend_id]
+    pocket = ops.resolve(args.pocket, mine, "pocket", "crew pockets list --name <X>")
     note = {"card": label, "from_pocket": card["pocket"] or "-", "to_pocket": pocket["name"]}
     if card["pocket_id"] == pocket["id"]:
         return emit(args, {"ok": True, "noop": True, "reason": "card is already in that pocket", "card": card},
@@ -1308,19 +1310,26 @@ def cards_update(args):
         return show_plan(args, plan, note)
     data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
     res = (data.get("updateVirtualDebitCard") or {}).get("result") or {}
-    if not res.get("id"):
-        raise CrewError("Crew returned no card for updateVirtualDebitCard. Check `crew cards list` before retrying.",
+    if res.get("id") != card["id"] or (res.get("subaccount") or {}).get("id") != pocket["id"]:
+        raise CrewError("Crew did not confirm the move. Check `crew cards list` before retrying.",
                         code="no_result", exit_code=1, hint="crew cards list")
     sub = res.get("subaccount") or {}
     emit(args, {"ok": True, "executed": True, "result": res},
          f"moved card {label} to pocket {sub.get('displayName') or sub.get('name')}")
 
 
+def _resolve_bill_for_card(client, ref):
+    """A bill by name or id, with its current rule. An id missing from the overview is read directly."""
+    bills = ops.load_bills(client)
+    if ops.looks_like_id(ref) and not any(b["id"] == ops.clean_id(ref) for b in bills):
+        return ops.load_bill_details(client, ops.clean_id(ref))
+    return ops.resolve(ref, bills, "bill", "crew bills list --name <X>")
+
+
 def bills_attach_card(args):
     """Attach a card to a bill (attachVirtualDebitCardToBill)."""
     client = Client()
-    bills = ops.load_bills(client)
-    bill = ops.resolve(args.bill, bills, "bill", "crew bills list --name <X>")
+    bill = _resolve_bill_for_card(client, args.bill)
     cards = ops.load_cards(client)
     card = ops.resolve_card(args.card, cards)
     label = ops.card_label(card)
@@ -1344,7 +1353,7 @@ def bills_attach_card(args):
     data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
     res = (data.get("attachVirtualDebitCardToBill") or {}).get("result") or {}
     got = (((res.get("reassignmentRule") or {}).get("debitCard")) or {}).get("id")
-    if not res.get("id") or got != card["id"]:
+    if res.get("id") != bill["id"] or got != card["id"]:
         raise CrewError("Crew did not confirm the card on the bill. Check `crew cards list` before retrying.",
                         code="no_result", exit_code=1, hint="crew cards list")
     emit(args, {"ok": True, "executed": True, "result": res},
@@ -1395,6 +1404,7 @@ State: ~/.crew-api (override with CREW_HOME).""")
 
     def verb(sub, name, func, help_, example, examples, parents=None, notes=""):
         p = sub.add_parser(name, help=help_, example=example, parents=parents or cp,
+                           allow_abbrev=False,
                            formatter_class=argparse.RawDescriptionHelpFormatter,
                            description=help_ + ("\n\n" + notes if notes else ""),
                            epilog="Examples:\n" + "\n".join("  " + e for e in examples))

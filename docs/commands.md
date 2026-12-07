@@ -14,6 +14,8 @@ Global flags:
 | `--yes` | write verbs | Send the mutation. Without it, nothing is sent |
 | `--dry-run` | write verbs | Same as the default. Mutually exclusive with `--yes` |
 
+Flags must be written in full: `--y` is an error, not `--yes`. This keeps a typo from sending a write.
+
 `--json` on the resource itself (`crew pockets --json list`) is not accepted. Use `crew pockets list --json` or `crew --json pockets list`.
 
 Exit codes: `0` ok, `1` network or API error, `2` usage, `3` not logged in or session rejected, `4` refused by a safeguard (duplicate transfer, transaction already on another bill, plan already exists, confirm-name mismatch is usage/2).
@@ -292,7 +294,7 @@ crew bills delete --bill 'Electric Co' --yes
 
 ## cards
 
-Cards on your account: debit and credit, virtual and physical. A card is picked by its last 4 digits, its name (exact name wins, then a unique substring), or `id:<id>`. A deactivated card only matches when no active card does. An ambiguous pick lists the candidates and exits 2.
+Cards on your account: debit and credit, virtual and physical. A card is picked by its last 4 digits, its name (exact name wins, then a unique substring), or `id:<id>`. The pick looks at every card, deactivated ones included, so a deactivated card never silently resolves to a different active one. More than one match lists the candidates and exits 2; pass `id:<id>` then. The write verbs read your cards first (read-only calls), even in a dry run.
 
 ### cards list
 
@@ -311,7 +313,7 @@ crew cards list --all --json
 
 ### cards cancel
 
-Cancel a card (`cancelDebitCard`). `crew cards cancel <card>`. Permanent. Dry run by default. Refused with exit 4 while a bill is attached to the card, unless you pass `--force`; move the bill first with `bills attach-card`. A card that is already deactivating or deactivated is a no-op. The card goes to `DEACTIVATING`, then `DEACTIVATED`. Used live (December 2026).
+Cancel a card (`cancelDebitCard`). `crew cards cancel <card>`. Permanent. Dry run by default. Refused with exit 4 while a bill is attached to the card, unless you pass `--force`; move the bill first with `bills attach-card`. The command checks that Crew's reply shows the card deactivating or deactivated. A card that is already deactivating or deactivated is a no-op. The card goes to `DEACTIVATING`, then `DEACTIVATED`. Used live (December 2026).
 
 | Flag | Required | Meaning |
 |---|---|---|
@@ -325,7 +327,7 @@ crew cards cancel 'Old Gym Card' --yes
 
 ### cards update
 
-Move a virtual card to another pocket (`updateVirtualDebitCard`). `crew cards update <card> --pocket <pocket>`. It sends only `debitCardId` and `subaccountId`, so the card's name, color, monthly limit, and cancel-after date are left alone. Physical and deactivated cards are refused. A card already in that pocket is a no-op. Dry run by default. Used live (December 2026).
+Move a virtual card to another pocket (`updateVirtualDebitCard`). `crew cards update <card> --pocket <pocket>`. It sends only `debitCardId` and `subaccountId`, so the card's name, color, monthly limit, and cancel-after date are left alone. Physical and deactivated cards are refused. The pocket must be on your spend account (a pocket on another household member's account is refused with exit 2). A card already in that pocket is a no-op. The command checks that Crew's reply shows the new pocket. Dry run by default. Used live (December 2026).
 
 | Flag | Required | Meaning |
 |---|---|---|

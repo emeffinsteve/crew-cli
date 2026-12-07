@@ -615,6 +615,7 @@ def card_row(c: dict) -> dict:
         "form_factor": (c.get("formFactor") or "").lower() or None,
         "pocket": sub.get("displayName") or sub.get("name"),
         "pocket_id": sub.get("id"),
+        "account_id": acct.get("id"),
         "account": acct.get("displayName"),
         "account_mask": acct.get("mask"),
         "monthly_limit": c.get("monthlyLimit"),
@@ -647,7 +648,11 @@ def card_is_inactive(c: dict) -> bool:
 
 
 def resolve_card(ref: str, cards: list[dict]) -> dict:
-    """Find one card by last four digits, name, or id. Active cards win over deactivated ones."""
+    """Find one card by id, last four digits, or name, across every status.
+
+    Never guesses: more than one match is an error that lists the candidates, so a
+    deactivated card can never silently resolve to a different, active one.
+    """
     q = (ref or "").strip()
     if not q:
         raise CrewError("Card must not be empty.", code="bad_card", exit_code=EXIT_USAGE,
@@ -657,24 +662,21 @@ def resolve_card(ref: str, cards: list[dict]) -> dict:
         if c["id"] == cid:
             return c
     digits = q.lstrip("*\u2022.# ").strip()
-    pools = [[c for c in cards if not card_is_inactive(c)], cards]
     if re.fullmatch(r"\d{4}", digits):
-        for pool in pools:
-            hits = [c for c in pool if c.get("last_four") == digits]
-            if len(hits) == 1:
-                return hits[0]
-            if len(hits) > 1:
-                _ambiguous_card(ref, hits)
+        hits = [c for c in cards if c.get("last_four") == digits]
+        if len(hits) == 1:
+            return hits[0]
+        if hits:
+            _ambiguous_card(ref, hits)
         raise CrewError(f"No card ends in {digits}.", code="not_found", exit_code=EXIT_USAGE,
                         hint="crew cards list --all")
     ql = q.casefold()
-    for pool in pools:
-        exact = [c for c in pool if (c.get("name") or "").casefold() == ql]
-        hits = exact or [c for c in pool if ql in (c.get("name") or "").casefold()]
-        if len(hits) == 1:
-            return hits[0]
-        if len(hits) > 1:
-            _ambiguous_card(ref, hits)
+    exact = [c for c in cards if (c.get("name") or "").casefold() == ql]
+    hits = exact or [c for c in cards if ql in (c.get("name") or "").casefold()]
+    if len(hits) == 1:
+        return hits[0]
+    if hits:
+        _ambiguous_card(ref, hits)
     names = [c.get("name") or "" for c in cards if c.get("name")]
     close = difflib.get_close_matches(q, names, n=5, cutoff=0.5)
     sug = f" Closest: {', '.join(repr(x) for x in close)}." if close else ""

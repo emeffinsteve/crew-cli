@@ -1,9 +1,9 @@
 ---
-title: The schema moves without a version
-summary: Crew publishes no version header and no changelog. This site's snapshot date is December 5, 2026, against a docs list fetched December 4.
-kicker: Concept · 3 min read
-evidence: inferred
-last_verified: "2026-12-05"
+title: The published docs shrank, and a version string appeared
+summary: On December 21, 2026 docs.trycrew.com showed Version 1.0.0. The published list is 2 queries and 77 mutations. December 4 had 95 mutations. This CLI does not call what was removed.
+kicker: Concept · 4 min read
+evidence: captured
+last_verified: "2026-12-21"
 order: 70
 toc:
   - { id: lag, label: Docs lag the app }
@@ -11,19 +11,33 @@ toc:
   - { id: practice, label: In practice }
 ---
 
-There is no `Crew-Version` header in anything this CLI sends, and no deprecation calendar in this repository. A field can be renamed between the docs and the app you are calling.
+Nothing this CLI sends includes a `Crew-Version` header, and this repository has no deprecation calendar. On December 21, 2026 [docs.trycrew.com](https://docs.trycrew.com/) showed "Version: 1.0.0" at the top. The December 4 fetch had no version string. A field can still change between that list and the app you are calling.
 
 ## Docs lag the app
 
-The published snapshot recorded here lists two root queries, `currentUser` and `cashDepositLocations`, and 95 mutations, 10 of them deprecated. The web app index in this repository has 140 operations, plus a handful of documents this CLI sends that were not in that 140. Introspection is disabled, so we cannot ask the server for the difference.
+The December 4 snapshot listed two root queries, `currentUser` and `cashDepositLocations`, and 95 mutations, 10 of them deprecated (97 operations). A re-read on December 21, 2026 listed the same two queries and 77 mutations (79 operations). Eighteen mutations are gone.
 
-The schema file on the downloads page is reconstructed from those names and from `src/crewcli/queries.py`. It will be wrong in places. The header on the file says so.
+Nine had been marked deprecated on December 4: `assignTransactionToBillPayment`, `consentToESignAgreement`, `createProvisionalCopyForWalletSync`, `initializeProvisionalDebitCardSync`, `logout`, `manuallyTriggerRule`, `resendChildInvite`, `saveQuilttAccount`, `skipBillPayment`.
+
+Nine had no deprecated mark in that snapshot: `addChild`, `addParent`, `addRecipientAccount`, `bulkSetSubaccountVisibility`, `markRuleBroken`, `reassignTransfer`, `unsetSpendSubaccount`, `updatePayment`, `updateTransfer`.
+
+December 4 marked 10 mutations deprecated. Nine of those names were removed. The tenth is still not recorded in this repository, and it was not among the 18 removals.
+
+Published types went from 535 to 489. The 46 removed types are mostly inputs and payloads for those 18 mutations, plus `Allowance`, `AllowanceSchedule`, `BalanceFrequency`, `BalanceOverTime`, `BillPreview`, `BillPreviewResult`, `BillReservePreview`, `ReferralBonusConnection`, `ReferralBonusEdge`, `UserAccount`, and `UserAccountRelationship`.
+
+Legacy fields were removed on 11 types, including these. On `Bill`: `annualizedAmount`, `averagedAmount`, `dayOfMonth`, `dayOfWeek`. On `Account`: `balanceOverTime`, `isSetAsAutopay`, `pendingBalance`, `pendingTransfers`, `userAccounts`, `visibleSubaccountBalanceOverTime`. On `Subaccount`: `balance`, `balanceOverTime`, `pendingCheckDeposits`, `pendingTransfers`, `userAccounts`. On `DebitCard`: `activeProvisionalDebitCard`, `isAttachedToBill`, `transactions`. On `BillReserve`: `dateFundingPlans`, `hypotheticalReserveAmount`, `reservedAmountPreview`. On `BillReserveFundingSettings`: `dayOfMonth`, `dayOfWeek`, `source`. On `UpdateBillReserveSettingsInput`: `fundingSource`. On `User`, 12 legacy fields, including `allowance`, `referralBonuses`, `scheduledTransfers`, and `activePhysicalDebitCard`.
+
+`Account.billPreviewTransactions` gained `daysOfMonth: [Int!]`. The same day, Crew announced custom twice-a-month days for bills and paychecks. `DisputeStatus` gained `WITHDRAWN`.
+
+The web app index in this repository has 140 operations, plus a handful of documents this CLI sends that were not in that 140. Introspection is disabled, so we cannot ask the server for the difference. The documents in `src/crewcli/queries.py` do not call the removed mutations, and they do not select the fields those types dropped. A read-only check of this CLI on December 21, 2026 found no breakage.
+
+Published flags on the operation pages still follow the December 4 snapshot. This page is the December 21 re-read. The schema file on the downloads page is reconstructed from those names and from `src/crewcli/queries.py`. It will be wrong in places. The header on the file says so.
 
 ## What already broke
 
 Community clients broke in September 2026 over a transaction filter rename. This repository does not contain the before-and-after field names, so this site does not print a diff and call it a fact. The symptom to watch for is a GraphQL error that says "Did you mean".
 
-Crew's docs name `assignTransactionToBillPaymentByDate` as the replacement for a deprecated assign-by-transaction mutation, and that replacement was not in the published mutation list. It is in the web app, and this CLI has run it.
+Crew's docs named `assignTransactionToBillPaymentByDate` as the replacement for `assignTransactionToBillPayment`. That replacement was absent from the December 4 mutation list, and it is still absent. On December 21, 2026 the deprecated name itself left the published list. The by-date call is in the web app, and this CLI has run it.
 
 ## In practice
 

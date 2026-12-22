@@ -8,7 +8,7 @@ Index of the Crew individual GraphQL API as this CLI uses it, and of operations 
 
 Money on the wire is integer cents. The CLI speaks dollars. IDs are opaque Relay global IDs. Dates are `YYYY-MM-DD`.
 
-Introspection is disabled. The published reference is [docs.trycrew.com](https://docs.trycrew.com/). The "published" notes below use that reference as fetched on 2026-12-04: two root queries (`currentUser`, `cashDepositLocations`) and 95 mutations. That snapshot was not re-fetched when this repository was packaged. Crew can change the schema without notice.
+Introspection is disabled. The published reference is [docs.trycrew.com](https://docs.trycrew.com/). The "published" notes below use that reference as fetched on 2026-12-04: two root queries (`currentUser`, `cashDepositLocations`) and 95 mutations. That snapshot was not re-fetched when this repository was packaged. A re-read on 2026-12-21 is recorded in the docs portal: the same two queries, 77 mutations, and a Version 1.0.0 string on the docs site. The published column in this file still follows 2026-12-04. Crew can change the schema without notice.
 
 ## How to read the status words
 
@@ -16,7 +16,7 @@ Introspection is disabled. The published reference is [docs.trycrew.com](https:/
 
 **Not in published docs.** The root field was absent from that snapshot. That label covers two different cases:
 
-- A mutation the docs do not list, such as `updateAllocation`, `createAllocation`, `deleteAllocation`, or `assignTransactionToBillPaymentByDate`. The published docs deprecate `assignTransactionToBillPayment` and tell you to use the by-date replacement, and that replacement was not in the mutation list.
+- A mutation the docs do not list, such as `updateAllocation`, `createAllocation`, `deleteAllocation`, or `assignTransactionToBillPaymentByDate`. On 2026-12-04 the published docs deprecated `assignTransactionToBillPayment` and named the by-date replacement, which was not in the mutation list. On 2026-12-21 that deprecated name was removed from the published list. The by-date replacement is still absent.
 - A query that starts at Relay `node(id:)`, or at some other field outside the two published root queries (for example `earliestUpcomingFundingDate`). `node` is how the web app loads one bill, account, allocation, or funding plan by id. This CLI does the same. It is ordinary, and it was still absent from the published root-query list.
 
 **Verified live.** A write whose request and result shape were confirmed on a live account while this CLI was built. Only two writes qualify: `updateAllocation` and `assignTransactionToBillPaymentByDate`. This document does not include identifiers or amounts from that check.

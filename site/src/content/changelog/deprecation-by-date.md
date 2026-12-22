@@ -10,4 +10,6 @@ evidence: captured
 order: 40
 ---
 
-The published docs deprecate `assignTransactionToBillPayment` and name the by-date mutation as the replacement. That replacement was not in the mutation list from the December 4 snapshot. It is in the web app index, and this CLI has run it. The other deprecated names from the "10 deprecated" count are not copied into this repository.
+The published docs, as of the December 4 snapshot, deprecate `assignTransactionToBillPayment` and name the by-date mutation as the replacement. That replacement was not in the mutation list from that snapshot. It is in the web app index, and this CLI has run it.
+
+On December 21, 2026 `assignTransactionToBillPayment` was removed from the published list. Eight other mutations that December 4 had marked deprecated were removed the same day. The December 21 drift log names them. One deprecated name from the count of 10 is still not recorded here, and it was not in that removal. The by-date replacement is still absent from the published mutation list.

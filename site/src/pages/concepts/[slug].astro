@@ -14,6 +14,14 @@ const entry = (await getCollection("concepts")).find((item) => item.id === slug)
 if (!entry) throw new Error(`missing concept ${slug}`);
 const { Content } = await render(entry);
 const md = url(`concepts/${entry.id}.md`);
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function verifiedLabel(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  const name = months[Number(month) - 1];
+  if (!name || !day || !year) return iso;
+  return `${name} ${Number(day)}, ${year}`;
+}
+const verified = verifiedLabel(entry.data.last_verified);
 ---
 <DocsLayout
   title={entry.data.title}
@@ -36,5 +44,5 @@ const md = url(`concepts/${entry.id}.md`);
     {entry.data.toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
   </details>
   <div class="p-prose"><Content /></div>
-  <PageFoot source="crew-cli source and docs/api-operations.md" verified={VERIFIED} editHref={editUrl(`site/src/content/concepts/${entry.id}.mdx`)} markdownHref={md} />
+  <PageFoot source="crew-cli source and docs/api-operations.md" verified={verified} editHref={editUrl(`site/src/content/concepts/${entry.id}.mdx`)} markdownHref={md} />
 </DocsLayout>

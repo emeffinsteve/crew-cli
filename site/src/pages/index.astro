@@ -58,7 +58,7 @@ const md = url("index.md");
     <table class="crew-table p-args">
       <thead><tr><th>Label</th><th>What it means</th><th>What carries it today</th></tr></thead>
       <tbody>
-        <tr><td><Prov kind="official" /></td><td class="p-full">In Crew's reference on the December 4, 2026 snapshot.</td><td class="p-full">That snapshot lists 97 operations (2 queries, 95 mutations, 10 deprecated). This index marks {c.published} operations as using a published root field.</td></tr>
+        <tr><td><Prov kind="official" /></td><td class="p-full">In Crew's reference on the December 4, 2026 snapshot.</td><td class="p-full">That snapshot lists 97 operations (2 queries, 95 mutations, 10 deprecated). A December 21, 2026 re-read counted 79 (2 queries, 77 mutations). This index still marks {c.published} operations from the December 4 list.</td></tr>
         <tr><td><Prov kind="tested" date="Dec 5, 2026" /></td><td class="p-full">This CLI ran it, or a live save was confirmed while the CLI was built.</td><td class="p-full">{c.tested} calls, including the reads, initiateTransfer, deleteBill, createUnscheduledBillPayment, and two confirmed writes.</td></tr>
         <tr><td><Prov kind="captured" /></td><td class="p-full">Name, variables, and root field copied from the web app. Not run by us.</td><td class="p-full">{c.captured} operations whose root field was not in the published list, plus captured documents this CLI sends.</td></tr>
         <tr><td><Prov kind="inferred" /></td><td class="p-full">Meaning read from the name, the screen, or another client.</td><td class="p-full">Field notes that say so. Crew's own docs describe almost no arguments.</td></tr>

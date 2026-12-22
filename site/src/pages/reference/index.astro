@@ -11,7 +11,7 @@ const md = url("reference.md");
   <p class="p-kicker">Reference</p>
   <h1 class="crew-headline">One operation, one URL</h1>
   <p style="font-size:var(--text-lg)">{c.total} operations are indexed here ({c.queries} queries, {c.mutations} mutations). {c.published} use a root field from Crew's December 4, 2026 docs snapshot. {c.tested} have been run by this CLI. Writers edit <code>site/src/content/operations.yaml</code>. These pages are generated.</p>
-  <p>Crew's snapshot lists 97 operations, including 10 deprecated. This repository does not contain the other deprecated names, so they are not given pages. <code>cashDepositLocations</code> is a published root query this CLI does not call. Its fields are not described here.</p>
+  <p>The December 4 snapshot lists 97 operations, including 10 deprecated. Those deprecated names do not have pages here. A December 21, 2026 re-read counted 79 published operations (2 queries, 77 mutations). The drift log records it. The published flags in this index still follow December 4. <code>cashDepositLocations</code> is a published root query this CLI does not call. Its fields are not described here.</p>
   {groups.map((group) => (
     <section>
       <h2>{group.domain}</h2>

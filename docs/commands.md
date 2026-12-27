@@ -443,6 +443,47 @@ crew transactions list --since 2026-11-01 --pocket Groceries
 
 The list document asks for a `bill` on each row when the API returns one. `pay-extra` pre-checks with the activity detail query, which does select `bill`.
 
+Each row also shows a `RECEIPT` column: `-` when no receipt is attached, `yes (pdf)` or `yes (image)` when one is.
+
+### transactions show
+
+Read-only. Shows one transaction and its receipt status: whether a receipt is attached, its file type, the receipt URL, and whether Crew allows uploading or deleting a receipt on it.
+
+```bash
+crew transactions show <txn-id>
+crew transactions show <txn-id> --json
+```
+
+### transactions upload-receipt
+
+Attaches a receipt file to a transaction. Dry run by default; pass `--yes` to upload.
+
+| Argument | Required | Meaning |
+|---|---|---|
+| `transaction` | yes | Cash transaction id from `transactions list` |
+| `file` | yes | Receipt file. JPEG, PNG or PDF (detected from the file contents). PDFs over 10 MB are refused |
+| `--replace` | no | Overwrite a receipt that is already attached (otherwise refused, exit 4) |
+| `--yes` | no | Execute |
+
+```bash
+crew transactions upload-receipt <txn-id> receipt.pdf
+crew transactions upload-receipt <txn-id> receipt.png --yes
+```
+
+The file is sent the same way the Crew web app sends it: `multipart/form-data` with `query`, `variables` (the file position replaced by the path `input.receiptImage`), and a file part named `input.receiptImage`. After the upload the CLI re-reads the transaction and fails (exit 1) if `receiptImageUrl` is still empty. WebP, HEIC and other types are refused (exit 2); convert them to JPEG, PNG or PDF first.
+
+### transactions delete-receipt
+
+Removes the receipt from a transaction. Dry run by default; pass `--yes` to delete. A transaction with no receipt is a no-op.
+
+```bash
+crew transactions delete-receipt <txn-id>
+crew transactions delete-receipt <txn-id> --yes
+```
+
+`upload-receipt` and `delete-receipt` use `uploadCashTransactionReceipt` and `deleteCashTransactionReceipt`. Both are reverse-engineered, undocumented web-app mutations: they were captured from the app.trycrew.com JavaScript bundle and are not in the published docs at docs.trycrew.com.
+
+
 ## transfers
 
 ### transfers destinations

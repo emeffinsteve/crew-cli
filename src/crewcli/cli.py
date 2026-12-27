@@ -600,10 +600,201 @@ def transactions_list(args):
            "account_id": spend["id"]}
     trs = [[(r.get("occurredAt") or "")[:10], fmt(r.get("amount")), (r.get("title") or "")[:34],
             (r.get("subaccount") or {}).get("displayName") or "-",
-            (r.get("bill") or {}).get("name") or "-", r.get("status"), r.get("id")] for r in rows]
-    text = table(trs, ["DATE", "AMOUNT", "TITLE", "POCKET", "BILL", "STATUS", "ID"])
+            (r.get("bill") or {}).get("name") or "-", r.get("status"),
+            _receipt_label(r) if "receiptImageUrl" in r else "?", r.get("id")] for r in rows]
+    text = table(trs, ["DATE", "AMOUNT", "TITLE", "POCKET", "BILL", "STATUS", "RECEIPT", "ID"])
     text += f"\n\n{len(rows)} shown since {args.since}"
     emit(args, out, text)
+
+
+def _receipt_label(txn: dict) -> str:
+    if not txn.get("receiptImageUrl"):
+        return "-"
+    kind = (txn.get("receiptFileType") or "").upper()
+    return f"yes ({kind.lower()})" if kind else "yes"
+
+
+def _receipt_state(txn: dict) -> dict:
+    pa = txn.get("permittedActions") or {}
+    return {
+        "transaction_id": txn.get("id"),
+        "date": (txn.get("occurredAt") or "")[:10],
+        "title": txn.get("title"),
+        "amount": txn.get("amount"),
+        "status": txn.get("status"),
+        "pocket": (txn.get("subaccount") or {}).get("displayName"),
+        "account": (txn.get("account") or {}).get("displayName"),
+        "has_receipt": bool(txn.get("receiptImageUrl")),
+        "receipt_file_type": txn.get("receiptFileType"),
+        "receipt_url": txn.get("receiptImageUrl"),
+        "can_upload_receipt": pa.get("cashTransactionUploadReceipt"),
+        "can_delete_receipt": pa.get("cashTransactionDeleteReceipt"),
+    }
+
+
+def _receipt_lines(st: dict) -> list[str]:
+    return [f"transaction: {st['transaction_id']}",
+            f"{st['date']}  {fmt(st['amount'])}  {st['title'] or '-'}  "
+            f"pocket {st['pocket'] or '-'}  {st['status'] or '-'}",
+            f"receipt: {_receipt_label({'receiptImageUrl': st['receipt_url'], 'receiptFileType': st['receipt_file_type']})}"]
+
+
+def transactions_show(args):
+    """Show one transaction and whether it has a receipt (read-only)."""
+    txn = _txn_state(Client(), ops.clean_id(args.transaction))
+    st = _receipt_state(txn)
+    lines = _receipt_lines(st)
+    if st["receipt_url"]:
+        lines.append(f"receipt url: {st['receipt_url']}")
+    lines.append(f"can upload receipt: {st['can_upload_receipt']}   can delete receipt: {st['can_delete_receipt']}")
+    emit(args, {"transaction": txn, "receipt": st}, "\n".join(lines))
+
+
+# Receipt file rules copied from the Crew web app's receipt picker (reverse-engineered,
+# undocumented): it accepts image/jpeg, image/png and application/pdf, and refuses a PDF
+# over 10 MB. The type is detected from the file's bytes, not its extension.
+RECEIPT_TYPES = {"image/jpeg": "JPEG", "image/png": "PNG", "application/pdf": "PDF"}
+RECEIPT_PDF_MAX_BYTES = 10_000_000
+
+
+def _sniff_receipt(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:1024].lstrip().startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
+
+RECEIPT_IMAGE_MAX_BYTES = 25_000_000
+
+
+def _load_receipt_file(path: str) -> dict:
+    import os
+    if not os.path.isfile(path):
+        raise CrewError(f"Receipt file not found: {path}", code="file_not_found", exit_code=C.EXIT_USAGE,
+                        hint="Pass a JPEG, PNG or PDF file path.")
+    try:
+        size = os.path.getsize(path)
+        if size == 0:
+            raise CrewError(f"Receipt file is empty: {path}", code="empty_file", exit_code=C.EXIT_USAGE)
+        with open(path, "rb") as f:
+            head = f.read(1024)
+            ctype = _sniff_receipt(head)
+            if ctype is None:
+                extra = ""
+                if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+                    extra = " It is a WebP image."
+                elif head[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
+                    extra = " It is a HEIC image."
+                raise CrewError("Crew receipts must be JPEG, PNG or PDF." + extra,
+                                code="unsupported_file_type", exit_code=C.EXIT_USAGE,
+                                hint="Convert the file to JPEG, PNG or PDF and try again.")
+            if ctype == "application/pdf" and size > RECEIPT_PDF_MAX_BYTES:
+                raise CrewError(f"PDF receipts can be up to 10 MB (this one is {size / 1e6:.1f} MB).",
+                                code="file_too_large", exit_code=C.EXIT_USAGE)
+            if ctype != "application/pdf" and size > RECEIPT_IMAGE_MAX_BYTES:
+                raise CrewError(f"Image receipts can be up to 25 MB (this one is {size / 1e6:.1f} MB).",
+                                code="file_too_large", exit_code=C.EXIT_USAGE)
+            rest = f.read()
+        data = head + rest
+    except OSError as e:
+        raise CrewError(f"Could not read receipt file {path}: {e}",
+                        code="file_read_error", exit_code=C.EXIT_USAGE) from None
+    return {"path": path, "filename": os.path.basename(path), "content_type": ctype,
+            "kind": RECEIPT_TYPES[ctype], "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "data": data}
+
+
+def _txn_account_guard(txn: dict) -> None:
+    """Receipts are only managed on the spend (checking) account this CLI works with."""
+    acct = txn.get("account") or {}
+    kind = (acct.get("type") or "").upper()
+    if kind not in ("SPEND", "SPENDING"):
+        raise CrewError(
+            f"Transaction is on account {acct.get('displayName') or '?'} ({kind or 'unknown'}), "
+            "not the spend account.",
+            code="wrong_account", exit_code=C.EXIT_REFUSED,
+            hint="crew transactions list   # pick a transaction on the spend account")
+
+
+def transactions_upload_receipt(args):
+    """Attach a receipt file to a transaction (uploadCashTransactionReceipt; reverse-engineered,
+    undocumented web-app mutation). Dry run unless --yes."""
+    client = Client()
+    txn_id = ops.clean_id(args.transaction)
+    f = _load_receipt_file(args.file)
+    txn = _txn_state(client, txn_id)
+    _txn_account_guard(txn)
+    st = _receipt_state(txn)
+    file_info = {k: f[k] for k in ("path", "filename", "content_type", "kind", "bytes", "sha256")}
+    if st["has_receipt"] and not args.replace:
+        raise CrewError(f"Transaction already has a receipt ({st['receipt_file_type'] or 'unknown type'}).",
+                        code="receipt_exists", exit_code=C.EXIT_REFUSED,
+                        hint="Pass --replace to overwrite it, or remove it first: "
+                             "crew transactions delete-receipt <txn-id> --yes")
+    if st["can_upload_receipt"] is not True:
+        raise CrewError("Crew does not allow attaching a receipt to this transaction.",
+                        code="not_permitted", exit_code=C.EXIT_REFUSED,
+                        hint="crew transactions show <txn-id>")
+    plan = ops.op_plan("UploadCashTransactionReceipt", Q.M_UPLOAD_RECEIPT,
+                       {"input": {"cashTransactionId": txn_id, "receiptImage": "<file: " + f["filename"] + ">"}},
+                       f"attach receipt {f['filename']} ({f['kind']}, {f['bytes']} bytes) to "
+                       f"{st['date']} {st['title']} {fmt(st['amount'])}")
+    plan["transport"] = "multipart/form-data (file part named input.receiptImage)"
+    plan["provenance"] = "reverse-engineered, undocumented web-app mutation"
+    note = {"transaction": st, "file": file_info}
+    if st["has_receipt"]:
+        note["warning"] = "--replace given: this overwrites the existing receipt"
+    if not args.yes:
+        return show_plan(args, plan, note)
+    data = client.graphql_upload(
+        Q.M_UPLOAD_RECEIPT, {"input": {"cashTransactionId": txn_id}},
+        file_path="input.receiptImage", filename=f["filename"], content_type=f["content_type"],
+        data=f["data"], operation="UploadCashTransactionReceipt")
+    res = (data.get("uploadCashTransactionReceipt") or {}).get("result") or {}
+    after = _receipt_state(_txn_state(client, txn_id))
+    replaced_unchanged = st["has_receipt"] and st["receipt_url"] and after["receipt_url"] == st["receipt_url"]
+    if res.get("id") != txn_id or not res.get("receiptImageUrl") or not after["has_receipt"] or replaced_unchanged:
+        raise CrewError("Crew did not confirm the receipt on the transaction. Check "
+                        "`crew transactions show <txn-id>` before retrying.",
+                        code="no_result", exit_code=1, hint=f"crew transactions show {txn_id}")
+    lines = [f"attached receipt {f['filename']} ({f['kind']}) to {st['date']} {st['title']} {fmt(st['amount'])}"]
+    lines += _receipt_lines(after)[2:]
+    emit(args, {"ok": True, "executed": True, "result": res, "file": file_info, "receipt": after}, "\n".join(lines))
+
+
+def transactions_delete_receipt(args):
+    """Remove the receipt from a transaction (deleteCashTransactionReceipt; reverse-engineered,
+    undocumented web-app mutation). Dry run unless --yes."""
+    client = Client()
+    txn_id = ops.clean_id(args.transaction)
+    txn = _txn_state(client, txn_id)
+    _txn_account_guard(txn)
+    st = _receipt_state(txn)
+    if not st["has_receipt"]:
+        return emit(args, {"ok": True, "noop": True, "reason": "transaction has no receipt", "receipt": st},
+                    f"{st['date']} {st['title']} {fmt(st['amount'])} has no receipt (no-op).")
+    if st["can_delete_receipt"] is not True:
+        raise CrewError("Crew does not allow deleting the receipt on this transaction.",
+                        code="not_permitted", exit_code=C.EXIT_REFUSED,
+                        hint="crew transactions show <txn-id>")
+    plan = ops.op_plan("DeleteCashTransactionReceipt", Q.M_DELETE_RECEIPT,
+                       {"input": {"cashTransactionId": txn_id}},
+                       f"remove receipt from {st['date']} {st['title']} {fmt(st['amount'])}")
+    plan["provenance"] = "reverse-engineered, undocumented web-app mutation"
+    if not args.yes:
+        return show_plan(args, plan, {"transaction": st})
+    data = client.graphql(plan["query"], plan["variables"], operation=plan["operation"])
+    res = (data.get("deleteCashTransactionReceipt") or {}).get("result") or {}
+    after = _receipt_state(_txn_state(client, txn_id))
+    if res.get("id") != txn_id or after["has_receipt"]:
+        raise CrewError("Crew did not confirm the receipt was removed. Check "
+                        "`crew transactions show <txn-id>` before retrying.",
+                        code="no_result", exit_code=1, hint=f"crew transactions show {txn_id}")
+    emit(args, {"ok": True, "executed": True, "result": res, "receipt": after},
+         f"removed receipt from {st['date']} {st['title']} {fmt(st['amount'])}\nreceipt: -")
 
 
 def transfers_destinations(args):
@@ -1630,6 +1821,32 @@ State: ~/.crew-api (override with CREW_HOME).""")
     p.add_argument("--since", default="30d", help="YYYY-MM-DD or 30d/12w/3m (default 30d)")
     p.add_argument("--pocket", help="pocket name or id")
     p.add_argument("--limit", type=int, default=50, help="max rows (default 50)")
+
+    p = verb(t, "show", transactions_show, "Show one transaction and its receipt status (read-only).",
+             "crew transactions show <txn-id>",
+             ["crew transactions show <txn-id>", "crew transactions show <txn-id> --json"])
+    p.add_argument("transaction", help="cash transaction id (see: crew transactions list)")
+
+    # wp = common flags plus --yes/--dry-run
+    p = verb(t, "upload-receipt", transactions_upload_receipt,
+             "Attach a JPEG, PNG or PDF receipt to a transaction (dry run unless --yes).",
+             "crew transactions upload-receipt <txn-id> <file>",
+             ["crew transactions upload-receipt <txn-id> receipt.pdf",
+              "crew transactions upload-receipt <txn-id> receipt.png --yes"],
+             parents=wp,
+             notes="Uses uploadCashTransactionReceipt, a reverse-engineered, undocumented web-app mutation. "
+                   "Crew accepts JPEG, PNG and PDF; PDFs up to 10 MB. Refuses to overwrite an existing receipt unless --replace.")
+    p.add_argument("transaction", help="cash transaction id (see: crew transactions list)")
+    p.add_argument("file", help="receipt file: JPEG, PNG or PDF")
+    p.add_argument("--replace", action="store_true", help="overwrite a receipt that is already attached")
+
+    p = verb(t, "delete-receipt", transactions_delete_receipt,
+             "Remove the receipt from a transaction (dry run unless --yes).",
+             "crew transactions delete-receipt <txn-id>",
+             ["crew transactions delete-receipt <txn-id>", "crew transactions delete-receipt <txn-id> --yes"],
+             parents=wp,
+             notes="Uses deleteCashTransactionReceipt, a reverse-engineered, undocumented web-app mutation.")
+    p.add_argument("transaction", help="cash transaction id (see: crew transactions list)")
 
     # transfers
     x = resource("transfers", "Move money.", "crew transfers destinations",

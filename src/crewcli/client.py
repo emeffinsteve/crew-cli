@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sys
 import urllib.error
+import uuid
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -103,26 +104,29 @@ class Client:
             h["Authorization"] = "Bearer " + token
         return h
 
-    def _send(self, url: str, payload: dict, token: str | None, *, what: str) -> Response:
-        body = json.dumps(payload).encode()
+    def _post(self, url: str, headers: dict, body: bytes, *, what: str) -> Response:
         _log(f"POST {url} ({what})")
         try:
-            resp = TRANSPORT.post(url, self._headers(token), body, TIMEOUT)
+            resp = TRANSPORT.post(url, headers, body, TIMEOUT)
         except CrewError:
             raise
         except Exception as e:  # network / timeout: outcome of a write is UNKNOWN
             raise CrewError(
                 f"Network error talking to Crew ({what}): {type(e).__name__}: {e}",
                 code="network_error",
-                hint="If this was a write (transfer/assign), do NOT blindly retry: check "
-                     "`crew transactions list --limit 10` first.") from None
+                hint="If this was a write (transfer/assign/receipt upload), do NOT blindly retry: check "
+                     "the current state first (for a receipt: crew transactions show <txn-id>).") from None
         _log(f"-> HTTP {resp.status}")
-        self._persist_rotation(resp, had_token=bool(token))
+        self._persist_rotation(resp, had_token="Authorization" in headers)
         if resp.status == 401:
             store.update_session(usable=False)
             raise AuthRequired(
                 "Crew rejected the session token (HTTP 401): you need to re-login.")
         return resp
+
+    def _send(self, url: str, payload: dict, token: str | None, *, what: str) -> Response:
+        body = json.dumps(payload).encode()
+        return self._post(url, self._headers(token), body, what=what)
 
     @staticmethod
     def _persist_rotation(resp: Response, had_token: bool) -> None:
@@ -182,6 +186,51 @@ class Client:
         if operation:
             payload["operationName"] = operation
         resp = self._send(GRAPHQL_URL, payload, token, what=operation or "graphql")
+        return self._parse_graphql(resp, operation=operation, partial=partial)
+
+    def graphql_upload(self, query: str, variables: dict, *, file_path: str,
+                       filename: str, content_type: str, data: bytes,
+                       operation: str | None = None):
+        """Run a GraphQL mutation that carries one file.
+
+        PROVENANCE: reverse-engineered from the app.trycrew.com web bundle (undocumented).
+        The web app uses its own multipart link, not the GraphQL multipart request spec:
+        when any variable is a file, it POSTs multipart/form-data with
+          query      = the printed operation
+          variables  = the variables JSON, with each file replaced by its dotted path
+          <path>     = the file part, named by that dotted path (e.g. "input.receiptImage")
+        ``file_path`` is that dotted path.
+        """
+        token = self._session_token()
+        variables = json.loads(json.dumps(variables))
+        target = variables
+        parts = file_path.split(".")
+        for key in parts[:-1]:
+            target = target[key]
+        target[parts[-1]] = file_path
+        boundary = "----crewcli" + uuid.uuid4().hex
+        safe_name = "".join(ch if ch.isprintable() and ch not in '"\\' else "_" for ch in filename) or "receipt"
+        chunks: list[bytes] = []
+
+        def field(name: str, value: str) -> None:
+            chunks.append(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+                + value.encode() + b"\r\n")
+
+        field("query", query)
+        field("variables", json.dumps(variables))
+        if operation:
+            field("operationName", operation)
+        chunks.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{file_path}"; filename="{safe_name}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n".encode() + data + b"\r\n")
+        chunks.append(f"--{boundary}--\r\n".encode())
+        headers = self._headers(token)
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        resp = self._post(GRAPHQL_URL, headers, b"".join(chunks), what=operation or "graphql upload")
+        return self._parse_graphql(resp, operation=operation, partial=False)
+
+    def _parse_graphql(self, resp: Response, *, operation: str | None, partial: bool):
         try:
             doc = json.loads(resp.text)
         except ValueError:
@@ -205,6 +254,7 @@ class Client:
         if partial:
             return data or {}, errors or []
         return data or {}
+
 
 
 def run_sections(client: Client, sections: list[tuple[str, str, dict]]):

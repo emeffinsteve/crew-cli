@@ -196,7 +196,7 @@ These show up in the web app or in the published docs. They are not commands her
 | Operation | Kind | Variables | Returns | Published docs | This CLI | Checked |
 |---|---|---|---|---|---|---|
 | `CreateDispute` | mutation | $input: CreateDisputeInput! | createDispute | not in published docs (createDispute) | no | unverified |
-| `DeleteCashTransactionReceipt` | mutation | $input: DeleteCashTransactionReceiptInput! | deleteCashTransactionReceipt | not in published docs (deleteCashTransactionReceipt) | no | unverified |
+| `DeleteCashTransactionReceipt` | mutation | $input: DeleteCashTransactionReceiptInput! | deleteCashTransactionReceipt | not in published docs (deleteCashTransactionReceipt) | yes | not run live |
 | `SetActiveSpendPocket` | mutation | $input: SetSpendSubaccountInput! | setSpendSubaccount | published root field | no | unverified |
 | `SetAllowOverspending` | mutation | $input: SetAllowOverspendingInput! | setAllowOverspending | published root field | no | unverified |
 | `SetPostSpendPocketAssignment` | mutation | $input: SetPostSpendPocketAssignmentInput! | setPostSpendPocketAssignment | published root field | no | unverified |
@@ -204,7 +204,7 @@ These show up in the web app or in the published docs. They are not commands her
 | `UndoCashTransaction` | mutation | $input: UndoCashTransactionInput! | undoCashTransaction | published root field | no | unverified |
 | `UnmarkCashTransactionGift` | mutation | $input: UnmarkCashTransactionGiftInput! | unmarkCashTransactionGift | not in published docs (unmarkCashTransactionGift) | no | unverified |
 | `UpdateCashTransaction` | mutation | $input: UpdateCashTransactionInput! | updateCashTransaction | published root field | no | unverified |
-| `UploadCashTransactionReceipt` | mutation | $input: UploadCashTransactionReceiptInput! | uploadCashTransactionReceipt | not in published docs (uploadCashTransactionReceipt) | no | unverified |
+| `UploadCashTransactionReceipt` | mutation | $input: UploadCashTransactionReceiptInput! | uploadCashTransactionReceipt | not in published docs (uploadCashTransactionReceipt) | yes | upload verified live |
 | `ExternalAccounts` | query | none | currentUser | published root field | no | unverified |
 | `MerchantGroups` | query | $searchText: String!, $types: [CashTransactionType], $positiveOnly: Boolean | currentUser | published root field | no | unverified |
 | `SplitTransactionScreen` | query | $transactionId: ID! | currentUser, node | not in published docs (node) | no | unverified |

@@ -1027,6 +1027,8 @@ fragment RecentActivityCashTransaction on CashTransaction {
   id
   amount
   currencyCode
+  receiptImageUrl
+  receiptFileType
   memo
   externalMemo
   avatarFallbackColor
@@ -1107,6 +1109,8 @@ fragment CashTransactionFields on CashTransaction {
   memo
   externalMemo
   imageUrl
+  receiptImageUrl
+  receiptFileType
   isSplit
   note
   occurredAt
@@ -1860,3 +1864,38 @@ M_UPDATE_VIRTUAL_CARD = """mutation UpdateVirtualDebitCard($input: UpdateVirtual
   }
 }
 """
+
+# ---------------------------------------------------------------------------
+# Transaction receipts.
+#
+# PROVENANCE: UploadCashTransactionReceipt and DeleteCashTransactionReceipt are
+# reverse-engineered, undocumented web-app mutations. They were captured from the
+# app.trycrew.com JavaScript bundle and are NOT in the published docs at
+# docs.trycrew.com. Re-check them against the live web bundle on every release.
+#
+# UploadCashTransactionReceiptInput (from the web app): cashTransactionId: ID!,
+# receiptImage: Upload!  (the file itself, sent as multipart/form-data).
+# DeleteCashTransactionReceiptInput (from the web app): cashTransactionId: ID!
+# The web app's receipt picker accepts image/jpeg, image/png and application/pdf,
+# and refuses PDFs over 10 MB.
+# ---------------------------------------------------------------------------
+
+M_UPLOAD_RECEIPT = """mutation UploadCashTransactionReceipt($input: UploadCashTransactionReceiptInput!) {
+  uploadCashTransactionReceipt(input: $input) {
+    result {
+      id
+      receiptImageUrl
+      receiptFileType
+    }
+  }
+}"""
+
+M_DELETE_RECEIPT = """mutation DeleteCashTransactionReceipt($input: DeleteCashTransactionReceiptInput!) {
+  deleteCashTransactionReceipt(input: $input) {
+    result {
+      id
+      receiptImageUrl
+      receiptFileType
+    }
+  }
+}"""

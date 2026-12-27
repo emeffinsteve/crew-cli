@@ -667,30 +667,41 @@ def _sniff_receipt(data: bytes) -> str | None:
     return None
 
 
+RECEIPT_IMAGE_MAX_BYTES = 25_000_000
+
+
 def _load_receipt_file(path: str) -> dict:
     import os
     if not os.path.isfile(path):
         raise CrewError(f"Receipt file not found: {path}", code="file_not_found", exit_code=C.EXIT_USAGE,
                         hint="Pass a JPEG, PNG or PDF file path.")
-    with open(path, "rb") as f:
-        data = f.read()
-    if not data:
-        raise CrewError(f"Receipt file is empty: {path}", code="empty_file", exit_code=C.EXIT_USAGE)
-    ctype = _sniff_receipt(data)
-    if ctype is None:
-        head = data[:16]
-        extra = ""
-        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            extra = " It is a WebP image."
-        elif data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
-            extra = " It is a HEIC image."
-        raise CrewError("Crew receipts must be JPEG, PNG or PDF." + extra,
-                        code="unsupported_file_type", exit_code=C.EXIT_USAGE,
-                        hint="Convert the file to JPEG, PNG or PDF and try again."
-                             + ("" if head else ""))
-    if ctype == "application/pdf" and len(data) > RECEIPT_PDF_MAX_BYTES:
-        raise CrewError(f"PDF receipts can be up to 10 MB (this one is {len(data) / 1e6:.1f} MB).",
-                        code="file_too_large", exit_code=C.EXIT_USAGE)
+    try:
+        size = os.path.getsize(path)
+        if size == 0:
+            raise CrewError(f"Receipt file is empty: {path}", code="empty_file", exit_code=C.EXIT_USAGE)
+        with open(path, "rb") as f:
+            head = f.read(1024)
+            ctype = _sniff_receipt(head)
+            if ctype is None:
+                extra = ""
+                if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+                    extra = " It is a WebP image."
+                elif head[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
+                    extra = " It is a HEIC image."
+                raise CrewError("Crew receipts must be JPEG, PNG or PDF." + extra,
+                                code="unsupported_file_type", exit_code=C.EXIT_USAGE,
+                                hint="Convert the file to JPEG, PNG or PDF and try again.")
+            if ctype == "application/pdf" and size > RECEIPT_PDF_MAX_BYTES:
+                raise CrewError(f"PDF receipts can be up to 10 MB (this one is {size / 1e6:.1f} MB).",
+                                code="file_too_large", exit_code=C.EXIT_USAGE)
+            if ctype != "application/pdf" and size > RECEIPT_IMAGE_MAX_BYTES:
+                raise CrewError(f"Image receipts can be up to 25 MB (this one is {size / 1e6:.1f} MB).",
+                                code="file_too_large", exit_code=C.EXIT_USAGE)
+            rest = f.read()
+        data = head + rest
+    except OSError as e:
+        raise CrewError(f"Could not read receipt file {path}: {e}",
+                        code="file_read_error", exit_code=C.EXIT_USAGE) from None
     return {"path": path, "filename": os.path.basename(path), "content_type": ctype,
             "kind": RECEIPT_TYPES[ctype], "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(), "data": data}
@@ -700,10 +711,12 @@ def _txn_account_guard(txn: dict) -> None:
     """Receipts are only managed on the spend (checking) account this CLI works with."""
     acct = txn.get("account") or {}
     kind = (acct.get("type") or "").upper()
-    if kind and kind not in ("SPEND", "SPENDING"):
-        raise CrewError(f"Transaction is on account {acct.get('displayName') or '?'} ({kind}), not the spend account.",
-                        code="wrong_account", exit_code=C.EXIT_REFUSED,
-                        hint="crew transactions list   # pick a transaction on the spend account")
+    if kind not in ("SPEND", "SPENDING"):
+        raise CrewError(
+            f"Transaction is on account {acct.get('displayName') or '?'} ({kind or 'unknown'}), "
+            "not the spend account.",
+            code="wrong_account", exit_code=C.EXIT_REFUSED,
+            hint="crew transactions list   # pick a transaction on the spend account")
 
 
 def transactions_upload_receipt(args):
@@ -721,7 +734,7 @@ def transactions_upload_receipt(args):
                         code="receipt_exists", exit_code=C.EXIT_REFUSED,
                         hint="Pass --replace to overwrite it, or remove it first: "
                              "crew transactions delete-receipt <txn-id> --yes")
-    if st["can_upload_receipt"] is False:
+    if st["can_upload_receipt"] is not True:
         raise CrewError("Crew does not allow attaching a receipt to this transaction.",
                         code="not_permitted", exit_code=C.EXIT_REFUSED,
                         hint="crew transactions show <txn-id>")
@@ -742,7 +755,8 @@ def transactions_upload_receipt(args):
         data=f["data"], operation="UploadCashTransactionReceipt")
     res = (data.get("uploadCashTransactionReceipt") or {}).get("result") or {}
     after = _receipt_state(_txn_state(client, txn_id))
-    if res.get("id") != txn_id or not after["has_receipt"]:
+    replaced_unchanged = st["has_receipt"] and st["receipt_url"] and after["receipt_url"] == st["receipt_url"]
+    if res.get("id") != txn_id or not res.get("receiptImageUrl") or not after["has_receipt"] or replaced_unchanged:
         raise CrewError("Crew did not confirm the receipt on the transaction. Check "
                         "`crew transactions show <txn-id>` before retrying.",
                         code="no_result", exit_code=1, hint=f"crew transactions show {txn_id}")
@@ -762,6 +776,10 @@ def transactions_delete_receipt(args):
     if not st["has_receipt"]:
         return emit(args, {"ok": True, "noop": True, "reason": "transaction has no receipt", "receipt": st},
                     f"{st['date']} {st['title']} {fmt(st['amount'])} has no receipt (no-op).")
+    if st["can_delete_receipt"] is not True:
+        raise CrewError("Crew does not allow deleting the receipt on this transaction.",
+                        code="not_permitted", exit_code=C.EXIT_REFUSED,
+                        hint="crew transactions show <txn-id>")
     plan = ops.op_plan("DeleteCashTransactionReceipt", Q.M_DELETE_RECEIPT,
                        {"input": {"cashTransactionId": txn_id}},
                        f"remove receipt from {st['date']} {st['title']} {fmt(st['amount'])}")

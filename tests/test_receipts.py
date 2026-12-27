@@ -39,6 +39,7 @@ class ReceiptFake:
         self.receipt_url = None
         self.receipt_type = None
         self.can_upload = True
+        self.can_delete = True
         self.account_type = "SPEND"
         self.confirm = True
 
@@ -48,7 +49,7 @@ class ReceiptFake:
                 "receiptFileType": self.receipt_type, "subaccount": {"displayName": "Groceries"},
                 "account": {"displayName": "Checking", "type": self.account_type},
                 "permittedActions": {"cashTransactionUploadReceipt": self.can_upload,
-                                     "cashTransactionDeleteReceipt": True}}
+                                     "cashTransactionDeleteReceipt": self.can_delete}}
 
     def post(self, url, headers, body, timeout=30):
         ctype = headers.get("Content-Type", "")
@@ -205,6 +206,23 @@ class TestReceipts(Base):
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["payload"]["variables"], {"input": {"cashTransactionId": TXN1}})
         self.assertFalse(json.loads(out)["receipt"]["has_receipt"])
+
+    def test_replace_unconfirmed_when_url_unchanged(self):
+        self.fake.receipt_url = "https://receipts.example.com/old"
+        self.fake.receipt_type = "IMAGE"
+        self.fake.confirm = False
+        p = self.file("receipt.png", PNG)
+        code, _, err = self.run_cli("transactions", "upload-receipt", TXN1, p, "--replace", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("did not confirm", err)
+
+    def test_delete_refuses_when_not_permitted(self):
+        self.fake.receipt_url = "https://receipts.example.com/r1"
+        self.fake.receipt_type = "PDF"
+        self.fake.can_delete = False
+        code, _, _ = self.run_cli("transactions", "delete-receipt", TXN1, "--yes")
+        self.assertEqual(code, 4)
+        self.assertEqual(self.fake.ops("DeleteCashTransactionReceipt"), [])
 
     def test_delete_without_receipt_is_noop(self):
         code, out, _ = self.run_cli("transactions", "delete-receipt", TXN1, "--yes", "--json")

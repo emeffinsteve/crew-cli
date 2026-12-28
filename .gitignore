@@ -28,12 +28,5 @@ htmlcov/
 # Receipt-sync example: local run artifacts. Never commit these.
 receipt-sync-data/
 examples/receipt-sync/receipt-sync-data/
-state.json
-purchases*.json
-txns*.json
-email_index*.json
-fetched_threads*.json
-candidate_matches*.json
-raw_txns*.json
-receipts/
-*.pdf
+examples/receipt-sync/receipts/
+examples/receipt-sync/*.pdf

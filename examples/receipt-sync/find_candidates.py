@@ -21,6 +21,7 @@ from common import (
     load_aliases,
     resolve_data_dir,
 )
+from match_and_upload import amount_matches
 
 # Obvious marketing or survey subjects. Kept only if the subject also looks transactional.
 SKIP_SUBJ_RE = re.compile(
@@ -63,7 +64,7 @@ def index_threads(threads: list[dict]) -> list[dict]:
 
 
 def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[str, list[str]],
-                    days_before: int = 10, days_after: int = 5) -> tuple[dict, set[str], int]:
+                    days_before: int = 10, days_after: int = 6) -> tuple[dict, set[str], int]:
     """Return (candidates_by_txn, unique_thread_ids, direct_amount_hits)."""
     parsed = index_threads(threads)
     candidates_by_txn: dict = {}
@@ -77,7 +78,6 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         if not kws:
             continue
         tdt = parse_dt(p["date"])
-        amt_pat = re.compile(r"(?:\$|USD\s*)?" + re.escape(f"{p['amount']:.2f}") + r"(?!\d)")
 
         cands = []
         for th in parsed:
@@ -89,7 +89,7 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
                 continue
             if not any(kw in th["hay"] for kw in kws):
                 continue
-            amt_in_snip = bool(amt_pat.search(th["subject"] + " " + th["snippet"]))
+            amt_in_snip = amount_matches(p["amount"], th["subject"] + " " + th["snippet"])
             score = (100 if amt_in_snip else 0) - abs(delta) * 2
             if RECEIPT_LIKE_SUBJ_RE.search(th["subject"]):
                 score += 20
@@ -118,7 +118,7 @@ def main() -> int:
     ap.add_argument("--email-index", default=None, help="Email thread index JSON (default: <data-dir>/email_index.json)")
     ap.add_argument("--out", default=None, help="Output JSON (default: <data-dir>/candidate_matches.json)")
     ap.add_argument("--days-before", type=int, default=10, help="Email may be this many days before the charge")
-    ap.add_argument("--days-after", type=int, default=5, help="Email may be this many days after the charge")
+    ap.add_argument("--days-after", type=int, default=6, help="Email may be this many days after the charge")
     add_data_dir_arg(ap)
     add_aliases_arg(ap)
     args = ap.parse_args()

@@ -3,8 +3,8 @@
 A small, idempotent toolkit that attaches email receipts to Crew transactions
 through the `crew` CLI. It finds purchases, looks for a matching receipt email,
 renders the email to a PDF (or uses a saved PDF attachment), uploads it with
-`crew transactions upload-receipt`, and remembers what it did so re-runs never
-upload the same receipt twice.
+`crew transactions upload-receipt`, and remembers what it did so a later run
+skips receipts it already uploaded.
 
 Everything here is an example. It holds no account data. All inputs, outputs,
 rendered receipts, and state live in a local data directory that is gitignored.
@@ -35,7 +35,7 @@ Files in the data directory:
 | `email_index.json` | you | Thread summaries: `thread_id`, `subject`, `snippet`, `participants`, `last_message_at` |
 | `candidate_matches.json` | `find_candidates.py` | Candidate threads per purchase |
 | `fetched_threads*.json` | you | Full threads keyed by thread id, each with `messages` |
-| `receipts/` | `match_and_upload.py` | Rendered PDFs; put saved PDF attachments here as `att_<message_id>.pdf` |
+| `receipts/` | `match_and_upload.py` | Rendered PDFs; put saved PDF attachments here as `att_<message_id>.pdf` (if the id has characters that are not filename-safe, use `att_<key>.pdf` where the key is the sanitized id plus a short hash, as printed by the script) |
 | `state.json` | `match_and_upload.py` | Per-transaction status and used message ids |
 
 ## Merchant aliases
@@ -77,7 +77,7 @@ python3 summarize_purchases.py
 python3 find_candidates.py --aliases my-aliases.json
 
 # 4. Fetch those threads into fetched_threads*.json (and save any PDF
-#    attachments as receipts/att_<message_id>.pdf)
+#    attachments under receipts/, see the table above)
 
 # 5. Preview matches (dry run)
 python3 match_and_upload.py --aliases my-aliases.json
@@ -85,7 +85,7 @@ python3 match_and_upload.py --aliases my-aliases.json
 # 6. Render and upload verified matches
 python3 match_and_upload.py --aliases my-aliases.json --yes
 
-# 7. Report coverage
+# 7. Report coverage (reads live from crew by default)
 python3 verify_report.py --since 2026-01-01 --until 2026-01-31
 ```
 
@@ -101,9 +101,14 @@ A message matches a purchase only when all of these hold:
   survey, refund, or cancellation.
 
 Each email message is attached to at most one transaction, including across
-runs (`used_messages` in `state.json`). Transactions that already had a receipt
-or were uploaded earlier are skipped. `--finalize-missing` marks the rest as
-`no_receipt_found`.
+runs (`used_messages` in `state.json`). Pairs are assigned from the best score
+down across all purchases, so the result does not depend on input order.
+Transactions that already had a receipt or were uploaded earlier are skipped.
+`--finalize-missing` marks the rest as `no_receipt_found`; it only writes state
+together with `--yes`, and it never marks a transaction that matched in this run
+but was not uploaded (for example because of `--limit` or an upload error).
+
+Rendered PDFs are built with JavaScript disabled and remote loads blocked.
 
 Uploads only happen with `--yes`. After each upload the script checks that the
 CLI reports the receipt is attached before recording it in state.

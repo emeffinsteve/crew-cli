@@ -59,7 +59,7 @@ def main() -> int:
     else:
         data = json.loads(subprocess.check_output(
             [crew_bin, "transactions", "list", "--since", args.since, "--limit", str(args.limit), "--json"],
-            text=True,
+            text=True, timeout=180,
         ))
     txns = data.get("transactions", data) if isinstance(data, dict) else data
     filtered = filter_transactions(txns, args.since, args.until, args.account_name)
@@ -86,7 +86,7 @@ def main() -> int:
             samples.setdefault(k, t)
         print("Eligibility sample via crew transactions show:")
         for k, t in sorted(samples.items(), key=lambda kv: str(kv[0])):
-            r = json.loads(subprocess.check_output([crew_bin, "transactions", "show", t["id"], "--json"], text=True))["receipt"]
+            r = json.loads(subprocess.check_output([crew_bin, "transactions", "show", t["id"], "--json"], text=True, timeout=60))["receipt"]
             print(f"  {k}: can_upload={r['can_upload_receipt']} can_delete={r['can_delete_receipt']} "
                   f"title={t.get('title')!r} amt={t.get('amount') / 100:.2f}")
     return 0

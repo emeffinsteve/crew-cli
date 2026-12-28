@@ -30,8 +30,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Report receipt coverage for a date window.")
     ap.add_argument("--since", required=True, help="Start date YYYY-MM-DD")
     ap.add_argument("--until", required=True, help="End date YYYY-MM-DD inclusive")
-    ap.add_argument("--input", default=None, help="Saved transactions JSON (default: <data-dir>/txns.json if present, else call crew)")
-    ap.add_argument("--live", action="store_true", help="Always re-read transactions from crew instead of a saved file")
+    ap.add_argument("--input", default=None, help="Use a saved transactions JSON instead of calling crew (for example <data-dir>/txns.json)")
+    ap.add_argument("--live", action="store_true", help="Re-read transactions from crew (the default; kept for compatibility)")
     ap.add_argument("--account-name", default="Checking", help="Spending account display name (default: Checking)")
     ap.add_argument("--limit", type=int, default=2000, help="Max transactions to fetch when calling crew")
     add_data_dir_arg(ap)
@@ -39,15 +39,15 @@ def main() -> int:
     args = ap.parse_args()
 
     data_dir = resolve_data_dir(args.data_dir)
-    saved = args.input or os.path.join(data_dir, "txns.json")
-    if not args.live and os.path.exists(saved):
-        with open(saved, encoding="utf-8") as f:
+    # Default to a live read so receipts uploaded after the last fetch are counted.
+    if args.input and not args.live:
+        with open(args.input, encoding="utf-8") as f:
             d = json.load(f)
     else:
         crew_bin = resolve_crew_bin(args.crew_bin)
         d = json.loads(subprocess.check_output(
             [crew_bin, "transactions", "list", "--since", args.since, "--limit", str(args.limit), "--json"],
-            text=True,
+            text=True, timeout=180,
         ))
     txns = d.get("transactions", d) if isinstance(d, dict) else d
     all_txns = filter_transactions(txns, args.since, args.until, args.account_name)
@@ -62,6 +62,10 @@ def main() -> int:
     if os.path.exists(state_path):
         with open(state_path, encoding="utf-8") as f:
             st = json.load(f).get("transactions", {})
+
+    # Only count state rows for transactions in this window and account.
+    window_ids = {t.get("id") for t in all_txns}
+    st = {k: v for k, v in st.items() if k in window_ids}
 
     status_counts = Counter(v.get("status") for v in st.values())
     matched = Counter(v.get("title") for v in st.values() if v.get("status") in DONE_STATUSES)

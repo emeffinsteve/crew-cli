@@ -41,10 +41,12 @@ def build_html(meta: dict) -> str:
         content = ("<pre style='white-space:pre-wrap;font-family:system-ui,-apple-system,sans-serif;"
                    "font-size:13px;line-height:1.45;'>" + html.escape(body_text) + "</pre>")
 
+    # Email HTML is untrusted: drop active content and block remote loads.
     return f"""<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:;">
 <title>{subj}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; color: #111; }}
@@ -80,7 +82,8 @@ def render_to_pdf(meta: dict, out_pdf: str, chrome_bin: str | None = None) -> in
                 find_chrome(chrome_bin),
                 "--headless=new",
                 "--disable-gpu",
-                "--no-sandbox",
+                "--disable-javascript",
+                "--host-resolver-rules=MAP * ~NOTFOUND",
                 "--disable-dev-shm-usage",
                 "--virtual-time-budget=3000",
                 "--no-pdf-header-footer",

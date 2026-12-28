@@ -264,14 +264,14 @@ class StateTests(unittest.TestCase):
         self.assertEqual(st["used_messages"], {})
 
     def test_finalize_missing_marks_unmatched(self):
-        rc, _ = self._run_main(["--finalize-missing"])
+        rc, _ = self._run_main(["--yes", "--finalize-missing"])
         self.assertEqual(rc, 0)
         st = mu.load_state(self.state_path)
         self.assertEqual(st["transactions"]["txn-2"]["status"], "no_receipt_found")
 
     def test_finalize_after_upload_keeps_uploaded(self):
         self._run_main(["--yes"])
-        rc, _ = self._run_main(["--finalize-missing"])
+        rc, _ = self._run_main(["--yes", "--finalize-missing"])
         self.assertEqual(rc, 0)
         st = mu.load_state(self.state_path)
         self.assertEqual(st["transactions"]["txn-1"]["status"], "uploaded")
@@ -367,3 +367,114 @@ class CandidateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def load(self, threads):
+        return mu.load_fetched_messages([thread_file(self.dir, "fetched_threads_a.json", threads)])
+
+    def test_comma_suffix_is_not_an_exact_amount(self):
+        self.assertFalse(mu.amount_matches(234.50, "Total $1,234.50"))
+        self.assertFalse(mu.amount_matches(234.50, "Total 1,234.50"))
+        self.assertTrue(mu.amount_matches(1234.50, "Total $1,234.50"))
+
+    def test_candidate_amount_uses_same_boundaries(self):
+        threads = [
+            {"thread_id": "big", "subject": "Your receipt", "snippet": "Total $112.34", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+            {"thread_id": "comma", "subject": "Your receipt", "snippet": "Total $1,234.50", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+        ]
+        cands, _, hits = find_candidates.find_candidates([purchase()], threads, ALIASES)
+        flagged = {c["thread_id"] for v in cands.values() for c in v["candidates"] if c["amt_in_snip"]}
+        self.assertEqual(flagged, set())
+        self.assertEqual(hits, 0)
+        _, tids, hits = find_candidates.find_candidates([purchase(amount=1234.50)], threads, ALIASES)
+        self.assertEqual(tids, {"comma"})
+        self.assertEqual(hits, 1)
+
+    def test_candidate_window_includes_sixth_day_after(self):
+        threads = [{"thread_id": "t6", "subject": "Payment confirmation", "snippet": "", "participants": ["Example Store"], "last_message_at": "2026-01-21"}]
+        _, tids, _ = find_candidates.find_candidates([purchase(typ="ACH")], threads, ALIASES)
+        self.assertEqual(tids, {"t6"})
+
+    def test_global_assignment_prefers_better_scoring_transaction(self):
+        # One receipt dated 2026-01-15. txn-late posted 2026-01-18 (3 days later),
+        # txn-same posted 2026-01-15. The same-day transaction should win even
+        # though it comes second in the input.
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$12.34")]}})
+        purchases = [purchase("txn-late", date="2026-01-18"), purchase("txn-same", date="2026-01-15")]
+        state = {"transactions": {}, "used_messages": {}}
+        matches = mu.plan_matches(purchases, msgs, state, ALIASES, set())
+        self.assertEqual([(p["id"], m["message_id"]) for p, m in matches], [("txn-same", "m1")])
+
+    def test_two_receipts_two_purchases(self):
+        msgs = self.load({"t1": {"messages": [
+            message("m1", "2026-01-15", "Your receipt", body="$12.34"),
+            message("m2", "2026-01-16", "Your receipt", body="$12.34"),
+        ]}})
+        purchases = [purchase("txn-1", date="2026-01-15"), purchase("txn-2", date="2026-01-16")]
+        matches = mu.plan_matches(purchases, msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+        self.assertEqual(len(matches), 2)
+        self.assertEqual(len({m["message_id"] for _, m in matches}), 2)
+
+    def test_existing_receipt_overrides_no_receipt_found(self):
+        st = {"transactions": {"txn-1": {"status": "no_receipt_found"}}, "used_messages": {}}
+        mu.record_existing_receipts([purchase("txn-1", has_receipt=True)], st)
+        self.assertEqual(st["transactions"]["txn-1"]["status"], "already_had_receipt")
+
+    def test_message_file_keys_do_not_collide(self):
+        a = mu.message_file_key("abc/def")
+        b = mu.message_file_key("abc_def")
+        self.assertNotEqual(a, b)
+        self.assertRegex(a, r"^[A-Za-z0-9_]+$")
+
+    def test_saved_attachment_lookup(self):
+        rdir = os.path.join(self.dir, "receipts")
+        os.makedirs(rdir)
+        self.assertIsNone(mu.find_saved_attachment(rdir, "m1"))
+        with open(os.path.join(rdir, "att_m1.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4")
+        self.assertEqual(mu.find_saved_attachment(rdir, "m1"), os.path.join(rdir, "att_m1.pdf"))
+        weird = "a/b"
+        with open(os.path.join(rdir, "att_" + mu.message_file_key(weird) + ".pdf"), "wb") as f:
+            f.write(b"%PDF-1.4")
+        self.assertIsNotNone(mu.find_saved_attachment(rdir, weird))
+        self.assertIsNone(mu.find_saved_attachment(rdir, "a_b"))
+
+    def test_upload_receipt_checks_exit_code_and_confirmation(self):
+        ok = mock.Mock(returncode=0, stdout=json.dumps({"ok": True, "receipt": {"has_receipt": True}}), stderr="")
+        with mock.patch.object(mu.subprocess, "run", return_value=ok) as run:
+            mu.upload_receipt("crew", "txn-1", "r.pdf")
+        self.assertIn("--yes", run.call_args[0][0])
+
+        failed = mock.Mock(returncode=1, stdout="", stderr="nope")
+        with mock.patch.object(mu.subprocess, "run", return_value=failed), self.assertRaises(RuntimeError):
+            mu.upload_receipt("crew", "txn-1", "r.pdf")
+
+        unconfirmed = mock.Mock(returncode=0, stdout=json.dumps({"ok": True, "receipt": {"has_receipt": False}}), stderr="")
+        with mock.patch.object(mu.subprocess, "run", return_value=unconfirmed), self.assertRaises(RuntimeError):
+            mu.upload_receipt("crew", "txn-1", "r.pdf")
+
+        garbage = mock.Mock(returncode=0, stdout="not json", stderr="")
+        with mock.patch.object(mu.subprocess, "run", return_value=garbage), self.assertRaises(ValueError):
+            mu.upload_receipt("crew", "txn-1", "r.pdf")
+
+    def test_renderer_blocks_scripts_and_network(self):
+        import render_receipt
+        doc = render_receipt.build_html({"subject": "s", "body_html": "<p>x</p>"})
+        self.assertIn("Content-Security-Policy", doc)
+        self.assertIn("default-src 'none'", doc)
+        with (
+            mock.patch.object(render_receipt.subprocess, "run") as run,
+            mock.patch.object(render_receipt.os.path, "getsize", return_value=10),
+        ):
+            render_receipt.render_to_pdf({"body_text": "x"}, os.path.join(self.dir, "o.pdf"), "/bin/true")
+        cmd = run.call_args[0][0]
+        self.assertIn("--disable-javascript", cmd)
+        self.assertNotIn("--no-sandbox", cmd)

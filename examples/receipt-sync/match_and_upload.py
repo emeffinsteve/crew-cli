@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
@@ -91,7 +92,7 @@ def amount_matches(amount: float, text: str) -> bool:
     pats = [re.escape(s)]
     if amount >= 1000:
         pats.append(re.escape(f"{amount:,.2f}"))
-    pat = r"(?<![\d.])(?:\$|USD\s*)?(?:" + "|".join(pats) + r")(?!\d)"
+    pat = r"(?<![\d.,])(?:\$|USD\s*)?(?:" + "|".join(pats) + r")(?!\d)"
     return bool(re.search(pat, text))
 
 
@@ -139,13 +140,13 @@ def load_fetched_messages(thread_files: list[str]) -> list[dict]:
     return msgs
 
 
-def find_best_match(txn: dict, msgs: list[dict], used_msg_ids: set[str],
-                    aliases: dict[str, list[str]], long_ship: set[str] | None = None) -> dict | None:
-    """Best unused message that matches merchant (header), exact amount, and a tight date window."""
+def score_candidates(txn: dict, msgs: list[dict], used_msg_ids: set[str],
+                     aliases: dict[str, list[str]], long_ship: set[str] | None = None) -> list[tuple[int, int, dict]]:
+    """All unused messages that match merchant (header), exact amount, and the date window, best first."""
     mname = (txn.get("title") or "").lower().strip()
     kws = keywords_for(mname, aliases)
     if not kws:
-        return None
+        return []
     tdt = parse_dt(txn["date"])
     max_before = 10 if mname in (long_ship or set()) else 6
     max_after = 6 if txn.get("type") == "ACH" else 4
@@ -176,15 +177,21 @@ def find_best_match(txn: dict, msgs: list[dict], used_msg_ids: set[str],
             score += 15
         scored.append((score, abs(delta), m))
 
-    if not scored:
-        return None
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    return scored[0][2]
+    scored.sort(key=lambda x: (-x[0], x[1], x[2]["message_id"]))
+    return scored
+
+
+def find_best_match(txn: dict, msgs: list[dict], used_msg_ids: set[str],
+                    aliases: dict[str, list[str]], long_ship: set[str] | None = None) -> dict | None:
+    """Best unused message that matches merchant (header), exact amount, and a tight date window."""
+    scored = score_candidates(txn, msgs, used_msg_ids, aliases, long_ship)
+    return scored[0][2] if scored else None
 
 
 def record_existing_receipts(purchases: list[dict], state: dict) -> None:
     for p in purchases:
-        if p.get("has_receipt") and p["id"] not in state["transactions"]:
+        cur = state["transactions"].get(p["id"])
+        if p.get("has_receipt") and (cur is None or cur.get("status") not in DONE_STATUSES):
             state["transactions"][p["id"]] = {
                 "status": "already_had_receipt",
                 "date": p["date"],
@@ -196,18 +203,59 @@ def record_existing_receipts(purchases: list[dict], state: dict) -> None:
 
 def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
                  aliases: dict[str, list[str]], long_ship: set[str]) -> list[tuple[dict, dict]]:
-    """One-to-one matching: each message is used for at most one transaction, across runs."""
+    """One-to-one matching: each message is used for at most one transaction, across runs.
+
+    Pairs are assigned globally from the highest score down, so repeated purchases
+    at the same merchant and amount do not depend on input order. When two
+    transactions tie for the same message, the earlier transaction date wins.
+    """
     used_msgs = set(state.get("used_messages", {}).keys())
-    matches = []
+    pending = []
     for p in purchases:
         cur = state["transactions"].get(p["id"], {})
         if cur.get("status") in DONE_STATUSES or p.get("has_receipt"):
             continue
-        m = find_best_match(p, msgs, used_msgs, aliases, long_ship)
-        if m:
-            matches.append((p, m))
-            used_msgs.add(m["message_id"])
-    return matches
+        pending.append(p)
+
+    pairs = []
+    for p in pending:
+        for score, dist, m in score_candidates(p, msgs, used_msgs, aliases, long_ship):
+            pairs.append((-score, dist, p["date"], p["id"], m["message_id"], p, m))
+    pairs.sort(key=lambda x: x[:5])
+
+    taken_txns: set[str] = set()
+    chosen: dict[str, dict] = {}
+    for _, _, _, _, mid, p, m in pairs:
+        if p["id"] in taken_txns or mid in used_msgs:
+            continue
+        taken_txns.add(p["id"])
+        used_msgs.add(mid)
+        chosen[p["id"]] = m
+    return [(p, chosen[p["id"]]) for p in pending if p["id"] in chosen]
+
+
+def message_file_key(message_id: str) -> str:
+    """Stable, filename-safe, collision-free key for a message id."""
+    safe = re.sub(r"[^a-zA-Z0-9]+", "_", message_id).strip("_")[:24]
+    digest = hashlib.sha256(message_id.encode("utf-8")).hexdigest()[:10]
+    return f"{safe}_{digest}" if safe else digest
+
+
+def find_saved_attachment(receipts_dir: str, message_id: str) -> str | None:
+    """A real PDF attachment saved earlier as receipts/att_<message_id>.pdf.
+
+    The raw id is used when it is filename-safe; otherwise the hashed key from
+    message_file_key() is used, so distinct ids never share a file.
+    """
+    names = []
+    if re.fullmatch(r"[A-Za-z0-9._-]+", message_id) and message_id not in (".", ".."):
+        names.append(f"att_{message_id}.pdf")
+    names.append(f"att_{message_file_key(message_id)}.pdf")
+    for name in names:
+        path = os.path.join(receipts_dir, name)
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            return path
+    return None
 
 
 def upload_receipt(crew_bin: str, txn_id: str, path: str) -> None:
@@ -261,16 +309,16 @@ def main() -> int:
         if args.limit and uploaded >= args.limit:
             break
         safe_title = re.sub(r"[^a-zA-Z0-9]+", "_", p["title"]).strip("_")[:24]
-        safe_mid = re.sub(r"[^a-zA-Z0-9]+", "_", m["message_id"])
-        pdf_path = os.path.join(receipts_dir, f"{p['date']}_{safe_title}_{p['amount']:.2f}_{safe_mid[:8]}.pdf")
+        key = message_file_key(m["message_id"])
+        pdf_path = os.path.join(receipts_dir, f"{p['date']}_{safe_title}_{p['amount']:.2f}_{key}.pdf")
         print(f"  MATCH: {p['date']} $" + format(p["amount"], "7.2f")
               + f" {p['title'][:26]:26s} <- {m['date']} {m['subject'][:48]!r} (atts={len(m['attachments'])})")
         if not args.yes:
             continue
         try:
             # Prefer a real PDF attachment saved earlier as receipts/att_<message_id>.pdf
-            att_override = os.path.join(receipts_dir, f"att_{safe_mid}.pdf")
-            if os.path.exists(att_override) and os.path.getsize(att_override) > 0:
+            att_override = find_saved_attachment(receipts_dir, m["message_id"])
+            if att_override:
                 upload_path = att_override
             else:
                 size = render_to_pdf(m, pdf_path, args.chrome_bin)
@@ -301,16 +349,19 @@ def main() -> int:
             errors += 1
             print(f"    -> ERROR: {e}", file=sys.stderr)
 
-    if args.finalize_missing:
+    if args.finalize_missing and not args.yes:
+        print("--finalize-missing only writes state together with --yes; skipped on dry run.")
+    elif args.finalize_missing:
+        matched_ids = {p["id"] for p, _ in matches}
         for p in purchases:
-            if p["id"] not in state["transactions"]:
+            if p["id"] not in state["transactions"] and p["id"] not in matched_ids and not p.get("has_receipt"):
                 state["transactions"][p["id"]] = {
                     "status": "no_receipt_found",
                     "date": p["date"],
                     "title": p["title"],
                     "amount": p["amount"],
                 }
-    if args.yes or args.finalize_missing:
+    if args.yes:
         save_state(state_path, state)
 
     if args.yes:

@@ -126,7 +126,7 @@ def find_stale(bills, cards, txns, *, days=90, since="", min_similarity=0.75,
         card = cards_by_id.get(cid) if cid else None
         if card:
             status = (card.get("status") or "").upper()
-            if status and status != "ACTIVATED":
+            if status in ("DEACTIVATED", "DEACTIVATING"):
                 reasons.append("card_canceled")
             elif card_frozen(card):
                 reasons.append("card_frozen")
@@ -136,7 +136,7 @@ def find_stale(bills, cards, txns, *, days=90, since="", min_similarity=0.75,
         # A yearly or twice-yearly bill can have no charge in a short window
         # and still be active, so keep it out of the archive plan.
         period = schedule_days(b)
-        infrequent = "no_charges" in reasons and "card_canceled" not in reasons and period > days
+        infrequent = period > days
         if infrequent:
             reasons.append("infrequent_schedule")
         archive_ok = ("no_charges" in reasons or "card_canceled" in reasons) and not infrequent
@@ -164,9 +164,17 @@ def find_stale(bills, cards, txns, *, days=90, since="", min_similarity=0.75,
 
 def execute_archive(plan, crew_bin):
     failures = 0
-    for row in plan:
+    for i, row in enumerate(plan):
         cmd = [crew_bin, "bills", "delete", "--bill", "id:" + str(row["bill_id"]), "--yes", "--json"]
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
+        try:
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            row["executed"] = False
+            row["error"] = f"outcome unknown ({type(e).__name__}); check the bill in Crew before retrying"
+            for later in plan[i + 1:]:
+                later["executed"] = False
+                later["error"] = "not attempted after an earlier failure"
+            return failures + 1
         row["executed"] = proc.returncode == 0
         if proc.returncode != 0:
             failures += 1
@@ -189,15 +197,16 @@ def print_report(result, executed):
         print(f"  - {f['bill']}{status}")
         if not executed:
             print(f"      {f['command']}")
-    frozen_only = [f for f in result["flagged"] if not f["archive_candidate"]]
-    if frozen_only:
-        print(f"\nFrozen card only, not in the archive plan: {len(frozen_only)}")
+    held_back = [f for f in result["flagged"] if not f["archive_candidate"]]
+    if held_back:
+        print(f"\nFlagged but not in the archive plan (frozen card or infrequent schedule): {len(held_back)}")
     if not executed and result["archive_plan"]:
         print("\nDry run. Nothing was archived. Review the list, then rerun with --yes to archive it.")
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Find stale or canceled Crew bills (dry run unless --yes).")
+    ap = argparse.ArgumentParser(description="Find stale or canceled Crew bills (dry run unless --yes).",
+                                 allow_abbrev=False)
     ap.add_argument("--days", type=int, default=90, help="Look back this many days (default 90)")
     ap.add_argument("--min-similarity", type=float, default=0.75, help="Minimum merchant name similarity 0-1 (default 0.75)")
     ap.add_argument("--amount-tolerance-pct", type=float, default=10.0, help="Amount tolerance percent (default 10)")
@@ -214,6 +223,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.days < 1:
         ap.error("--days must be >= 1")
+    if args.yes and (args.input_bills or args.input_cards or args.input_transactions):
+        ap.error("--yes only works with live Crew data; saved --input-* files are for dry runs")
     crew_bin = resolve_crew_bin(args.crew_bin)
     since = days_ago(args.days)
     try:

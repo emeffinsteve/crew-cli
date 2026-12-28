@@ -292,6 +292,16 @@ def name_similarity(a: str | None, b: str | None) -> float:
     return SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio()
 
 
+def _bound(value):
+    """Rule bound as int cents, or None when missing, empty or not a number."""
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def amount_fits(bill: dict, cents: int, tolerance_pct: float, tolerance_abs: int) -> tuple[bool, str]:
     """Check a debit (negative cents) against the bill's rule bounds and amount.
 
@@ -302,7 +312,7 @@ def amount_fits(bill: dict, cents: int, tolerance_pct: float, tolerance_abs: int
     """
     paid = abs(cents)
     rule = bill_rule(bill)
-    lo, hi = rule.get("minAmount"), rule.get("maxAmount")
+    lo, hi = _bound(rule.get("minAmount")), _bound(rule.get("maxAmount"))
     if lo is not None and paid < int(lo):
         return False, "below rule min"
     if hi is not None and paid > int(hi):
@@ -313,7 +323,10 @@ def amount_fits(bill: dict, cents: int, tolerance_pct: float, tolerance_abs: int
     expected = bill.get("next_amount") or bill.get("amount")
     if not expected:
         return True, "bill amount unknown"
-    expected = abs(int(expected))
+    expected = _bound(expected)
+    if not expected:
+        return True, "bill amount unknown"
+    expected = abs(expected)
     allowed = max(round(expected * tolerance_pct / 100.0), tolerance_abs)
     if abs(paid - expected) <= allowed:
         return True, "within amount tolerance" + (" and rule bound" if bounded else "")
@@ -329,6 +342,15 @@ def bill_due_dates(bill: dict) -> list[str]:
     return out
 
 
+def monthly_bill(bill: dict) -> bool:
+    freq = (bill.get("frequency") or "MONTHLY").upper()
+    try:
+        interval = int(bill.get("interval") or 1)
+    except (TypeError, ValueError):
+        interval = 1
+    return freq == "MONTHLY" and interval == 1
+
+
 def date_distance(txn_day: str, bill: dict) -> int | None:
     """Smallest day distance from the transaction to a bill due date, allowing
     for monthly repeats of the due day when the known dates are far away."""
@@ -341,8 +363,11 @@ def date_distance(txn_day: str, bill: dict) -> int | None:
         if not bd:
             continue
         direct = abs((td - bd).days)
-        monthly = min(abs(td.day - bd.day), 31 - abs(td.day - bd.day))
-        dist = min(direct, monthly) if direct > 15 else direct
+        dist = direct
+        if direct > 15 and monthly_bill(bill):
+            # A monthly bill's next due date can be a month away from a debit
+            # that pays the current occurrence, so compare the day of month.
+            dist = min(direct, min(abs(td.day - bd.day), 31 - abs(td.day - bd.day)))
         best = dist if best is None else min(best, dist)
     return best
 

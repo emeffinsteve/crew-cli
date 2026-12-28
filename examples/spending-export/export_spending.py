@@ -57,8 +57,8 @@ def select_spending(txns, since, until=None, account_name="Checking"):
     for t in txns:
         if not in_window(t, since, until):
             continue
-        if account_name and txn_account_name(t) and txn_account_name(t) != account_name:
-            excluded["other_account"] += 1
+        if account_name and txn_account_name(t) != account_name:
+            excluded["other_account" if txn_account_name(t) else "unknown_account"] += 1
             continue
         if not is_external_debit(t):
             typ = (t.get("type") or "OTHER").upper()
@@ -103,15 +103,13 @@ def cash_check(pockets_doc: dict, account_name="Checking") -> dict:
         if (a.get("name") or "") == account_name and not a.get("external"):
             acct = a
             break
-    if acct is None:
-        for a in accounts:
-            if (a.get("type") or "").upper() in ("SPEND", "SPENDING") and not a.get("external"):
-                acct = a
-                break
-    if acct is not None:
-        mine = [p for p in pockets if p.get("account_id") == acct.get("id")] or \
-               [p for p in pockets if (p.get("account") or "") == (acct.get("name") or "")]
+    if acct is not None and acct.get("id"):
+        mine = [p for p in pockets if p.get("account_id") == acct["id"]]
+    elif acct is not None:
+        mine = [p for p in pockets if (p.get("account") or "") == (acct.get("name") or "")]
     else:
+        # No account with this name: only use pockets that name it, and never
+        # fall back to a different spending account.
         mine = [p for p in pockets if (p.get("account") or "") == account_name]
     if acct is not None and acct.get("balance") is not None:
         real_cash = int(acct["balance"])

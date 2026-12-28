@@ -1,8 +1,9 @@
 # Examples
 
 Small toolkits built on the `crew` CLI. Each one is plain Python 3.11+ with
-no dependencies beyond the standard library, reads live data with
-`crew ... --json`, and can also read saved JSON with `--input-*` flags.
+no dependencies beyond the standard library. The Crew examples read live data
+with `crew ... --json` and can also read saved JSON with `--input-*` flags.
+The schema drift checker reads the published Crew docs instead.
 Anything that writes to Crew is a dry run until you pass `--yes`.
 
 | Example | What it does |

@@ -11,7 +11,8 @@ types and fields, and compares them with a saved baseline snapshot.
                         src/crewcli/queries.py) whose operations are checked
                         against the current docs
 
-Exit codes: 0 no drift, 1 drift or broken CLI fields found, 2 usage or fetch error.
+Exit codes: 0 no drift, 1 drift found (including a CLI root or field removed
+since the baseline), 2 usage or fetch error.
 Standard library only. Nothing here touches a Crew account.
 """
 from __future__ import annotations
@@ -238,12 +239,27 @@ def normalize_snapshot(data: dict) -> dict:
 
 # ------------------------------------------------------------ diff
 
+def operation_signature(op: dict) -> tuple:
+    args = tuple(sorted((str(a.get("name")), re.sub(r"\s+", "", str(a.get("type") or "")))
+                        for a in op.get("args") or [] if isinstance(a, dict)))
+    ret = op.get("returns")
+    ret = re.sub(r"^Returns\s+(an?\s+)?", "", str(ret)).strip() if ret else ""
+    ret = re.sub(r"\s+", "", ret)
+    return args, ret
+
+
+def describe_signature(sig: tuple) -> str:
+    args, ret = sig
+    return "(" + ", ".join(f"{n}: {t}" for n, t in args) + ") -> " + (ret or "?")
+
+
 def diff_snapshots(base: dict, live: dict) -> dict:
     changes: dict[str, list] = {
         "queries_removed": [], "queries_added": [],
         "mutations_removed": [], "mutations_added": [],
         "types_removed": [], "types_added": [],
         "fields_removed": [], "fields_added": [], "fields_changed": [],
+        "operations_changed": [],
         "newly_deprecated": [],
     }
     for key in ("queries", "mutations"):
@@ -253,6 +269,11 @@ def diff_snapshots(base: dict, live: dict) -> dict:
         for n in sorted(b & lv):
             if live[key][n]["deprecated"] and not base[key][n]["deprecated"]:
                 changes["newly_deprecated"].append(f"{key[:-1]} {n}")
+            bsig, lsig = operation_signature(base[key][n]), operation_signature(live[key][n])
+            if bsig != lsig and (bsig[0] or lsig[0]) :
+                changes["operations_changed"].append({"operation": f"{key[:-1]} {n}",
+                                                      "from": describe_signature(bsig),
+                                                      "to": describe_signature(lsig)})
     bt, lt = set(base["types"]), set(live["types"])
     changes["types_removed"] = sorted(bt - lt)
     changes["types_added"] = sorted(lt - bt)
@@ -269,7 +290,8 @@ def diff_snapshots(base: dict, live: dict) -> dict:
                 changes["newly_deprecated"].append(f"{t}.{f}")
     changes["has_drift"] = any(changes[k] for k in changes if k != "has_drift")
     changes["breaking"] = bool(changes["queries_removed"] or changes["mutations_removed"]
-                               or changes["types_removed"] or changes["fields_removed"] or changes["fields_changed"])
+                               or changes["types_removed"] or changes["fields_removed"] or changes["fields_changed"]
+                               or changes["operations_changed"])
     return changes
 
 
@@ -350,7 +372,7 @@ def extract_documents(path: str) -> list[str]:
     return docs
 
 
-TOKEN = re.compile(r"\"[^\"]*\"|\.\.\.\s*on\b|\.\.\.|[A-Za-z_][A-Za-z0-9_]*|[{}():@$!\[\]]|[^\s]")
+TOKEN = re.compile(r"\"[^\"]*\"|\.\.\.|[A-Za-z_][A-Za-z0-9_]*|[{}():@$!\[\]]|[^\s]")
 
 
 def tokenize(doc: str) -> list[str]:
@@ -409,7 +431,7 @@ def check_cli_documents(docs: list[str], live: dict) -> dict:
             tok = tokens[i]
             if tok == "...":
                 nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
-                if nxt.startswith("..."):
+                if nxt == "on":
                     on_type = tokens[i + 2]
                     start = i + 3
                     end = match_brace(tokens, start)
@@ -566,7 +588,7 @@ def main(argv=None) -> int:
             live = normalize_snapshot(json.loads(raw)) if raw.lstrip().startswith("{") else parse_docs(raw)
         else:
             live = parse_docs(fetch_docs(args.url))
-        if not live["mutations"] and not live["types"]:
+        if not live["queries"] and not live["mutations"] and not live["types"]:
             print("ERROR: no operations or types found in the docs input", file=sys.stderr)
             return 2
         base = None

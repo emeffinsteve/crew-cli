@@ -77,6 +77,8 @@ def txn(tid, day, amount, title, typ="CARD", card_id=None, bill_id=None, account
         t["debitCard"] = {"id": card_id}
     if bill_id is not None:
         t["bill"] = {"id": bill_id, "name": "linked"} if bill_id else None
+    elif bill_id is None and "bill" not in t:
+        t["bill"] = None
     return t
 
 
@@ -217,10 +219,40 @@ class MatcherTests(unittest.TestCase):
                 json.dump({"bills": self.bills}, f)
             with open(tp, "w", encoding="utf-8") as f:
                 json.dump({"transactions": [txn("t1", "2026-01-14", -4500, "EXAMPLE UTILITY", "ACH", bill_id=None)]}, f)
-            with mock.patch.object(matcher, "execute_plan") as ex, redirect_stdout(io.StringIO()):
-                rc = matcher.main(["--input-bills", bp, "--input-transactions", tp, "--json"])
+            out = io.StringIO()
+            with mock.patch.object(matcher, "execute_plan") as ex, redirect_stdout(out):                rc = matcher.main(["--input-bills", bp, "--input-transactions", tp, "--json", "--days", "36500"])
             self.assertEqual(rc, 0)
+            self.assertEqual(len(json.loads(out.getvalue())["plan"]), 1)
             ex.assert_not_called()
+
+    def test_unknown_link_status_is_not_planned(self):
+        t = txn("t1", "2026-01-14", -4550, "EXAMPLE UTILITY CO", "ACH")
+        t.pop("bill", None)
+        res = self.plan([t])
+        self.assertEqual(res["plan"], [])
+        self.assertEqual(len(res["unknown_link"]), 1)
+
+    def test_abbreviated_yes_is_rejected(self):
+        with self.assertRaises(SystemExit), mock.patch.object(matcher, "execute_plan") as ex:
+            matcher.main(["--y"])
+        ex.assert_not_called()
+
+    def test_yes_with_saved_inputs_is_rejected(self):
+        with self.assertRaises(SystemExit), mock.patch.object(matcher, "execute_plan") as ex:
+            matcher.main(["--yes", "--input-bills", "bills.json"])
+        ex.assert_not_called()
+
+    def test_two_equal_transactions_for_one_bill_are_ambiguous(self):
+        res = self.plan([
+            txn("t1", "2026-01-14", -4500, "EXAMPLE UTILITY", "ACH"),
+            txn("t2", "2026-01-16", -4500, "EXAMPLE UTILITY", "ACH"),
+        ])
+        self.assertEqual(res["plan"], [])
+        self.assertEqual(len(res["ambiguous"]), 2)
+
+    def test_occurrence_is_closest_known_date(self):
+        b = bill("example-bill-1", "Example Utility", overdue_date="2025-11-15")
+        self.assertEqual(matcher.occurrence_date(b, "2026-01-14"), "2026-01-15")
 
 
 class SpendingTests(unittest.TestCase):
@@ -325,11 +357,30 @@ class CleanupTests(unittest.TestCase):
                 paths[name] = os.path.join(d, name + ".json")
                 with open(paths[name], "w", encoding="utf-8") as f:
                     json.dump(data, f)
-            with mock.patch.object(cleanup, "execute_archive") as ex, redirect_stdout(io.StringIO()):
-                rc = cleanup.main(["--input-bills", paths["bills"], "--input-cards", paths["cards"],
-                                   "--input-transactions", paths["transactions"]])
+            out = io.StringIO()
+            with mock.patch.object(cleanup, "execute_archive") as ex, redirect_stdout(out):                rc = cleanup.main(["--input-bills", paths["bills"], "--input-cards", paths["cards"],
+                                   "--input-transactions", paths["transactions"], "--json"])
             self.assertEqual(rc, 0)
+            self.assertEqual(len(json.loads(out.getvalue())["archive_plan"]), 1)
             ex.assert_not_called()
+
+    def test_yearly_bill_on_canceled_card_not_archived(self):
+        bills = [bill("example-bill-9", "Example Annual", interval=12, card="card-dead",
+                      rule={"match": "example annual", "minAmount": None, "maxAmount": None})]
+        res = cleanup.find_stale(bills, [card("card-dead", status="DEACTIVATED")], [], days=90, since="2025-11-01")
+        self.assertEqual(res["archive_plan"], [])
+
+    def test_unknown_card_status_is_not_canceled(self):
+        bills = [bill("example-bill-3", "Example Phone", amount=3000, card="card-x",
+                      rule={"match": "example phone", "minAmount": None, "maxAmount": None})]
+        txns = [txn("t1", "2026-01-10", -3000, "EXAMPLE PHONE", card_id="card-x")]
+        res = cleanup.find_stale(bills, [card("card-x", status="PENDING")], txns, days=90, since="2025-11-01")
+        self.assertEqual(res["flagged"], [])
+
+    def test_abbreviated_yes_is_rejected(self):
+        with self.assertRaises(SystemExit), mock.patch.object(cleanup, "execute_archive") as ex:
+            cleanup.main(["--ye"])
+        ex.assert_not_called()
 
 
 DOCS_HTML = """
@@ -426,6 +477,17 @@ class DriftTests(unittest.TestCase):
                 with open(html, "w", encoding="utf-8") as f:
                     f.write(DOCS_HTML.replace('id="mutation-deleteBill"', 'id="mutation-removedBill"'))
                 self.assertEqual(drift.main(["--live-file", html, "--baseline", base]), 1)
+
+    def test_inline_fragment_fields_checked(self):
+        live = drift.normalize_snapshot(drift.parse_docs(DOCS_HTML))
+        res = drift.check_cli_documents(["query Q { currentUser { ... on Bill { missing } } }"], live)
+        self.assertEqual([(p["type"], p["field"]) for p in res["missing_fields"]], [("Bill", "missing")])
+
+    def test_operation_signature_change_is_drift(self):
+        base = drift.normalize_snapshot(drift.parse_docs(DOCS_HTML))
+        live = drift.normalize_snapshot(drift.parse_docs(DOCS_HTML.replace("DeleteBillInput!", "DeleteBillInput")))
+        d = drift.diff_snapshots(base, live)
+        self.assertEqual([c["operation"] for c in d["operations_changed"]], ["mutation deleteBill"])
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ from common import (
     add_crew_bin_arg,
     amount_fits,
     bill_active,
+    bill_due_dates,
     bill_rule,
     date_distance,
     days_ago,
@@ -33,6 +34,7 @@ from common import (
     load_transactions,
     money,
     name_similarity,
+    parse_day,
     phrase_in,
     probe_bill_rule,
     resolve_crew_bin,
@@ -85,13 +87,18 @@ def merchant_score(bill: dict, txn: dict) -> tuple[float, str]:
 
 
 def occurrence_date(bill: dict, txn_day: str) -> str | None:
-    """Pick the occurrence a debit most likely pays: the overdue one if the
-    debit is on or after it, else the next due date, else the anchor."""
-    if bill.get("overdue_date"):
-        return bill["overdue_date"][:10]
-    if bill.get("next_due"):
-        return bill["next_due"][:10]
-    return (bill.get("anchor") or txn_day or "")[:10] or None
+    """Pick the known bill date (overdue, next due, last paid, anchor) closest
+    to the debit. Returns None when the bill has no dates."""
+    td = parse_day(txn_day)
+    best = None
+    for d in bill_due_dates(bill):
+        bd = parse_day(d)
+        if not bd or not td:
+            continue
+        dist = abs((td - bd).days)
+        if best is None or dist < best[0]:
+            best = (dist, d[:10])
+    return best[1] if best else None
 
 
 def score_pair(bill, txn, *, min_similarity, tolerance_pct, tolerance_abs, date_window):
@@ -99,10 +106,10 @@ def score_pair(bill, txn, *, min_similarity, tolerance_pct, tolerance_abs, date_
     if sim < min_similarity:
         return None
     ok, why = amount_fits(bill, txn_amount(txn), tolerance_pct, tolerance_abs)
-    if not ok:
+    if not ok or why == "bill amount unknown":
         return None
     dist = date_distance(txn_date(txn), bill)
-    if dist is not None and dist > date_window:
+    if dist is None or dist > date_window:
         return None
     score = sim + (0.1 if how == "match rule" else 0) - (dist or 0) / 1000.0
     return {"score": round(score, 4), "merchant": how, "similarity": round(sim, 3),
@@ -114,12 +121,13 @@ def build_plan(bills, txns, *, crew_bin=None, account_name="Checking", since="",
                min_margin=0.05):
     active = [b for b in bills if bill_active(b)]
     candidates = []
-    skipped = {"linked": 0, "unknown_link": 0, "not_external_debit": 0, "other_account": 0}
+    skipped = {"linked": 0, "unknown_link": 0, "not_external_debit": 0, "other_account": 0, "unknown_account": 0}
+    unknown_link = []
     for t in txns:
         if not in_window(t, since, until):
             continue
-        if account_name and txn_account_name(t) and txn_account_name(t) != account_name:
-            skipped["other_account"] += 1
+        if account_name and txn_account_name(t) != account_name:
+            skipped["other_account" if txn_account_name(t) else "unknown_account"] += 1
             continue
         if not is_external_debit(t):
             skipped["not_external_debit"] += 1
@@ -129,7 +137,11 @@ def build_plan(bills, txns, *, crew_bin=None, account_name="Checking", since="",
             skipped["linked"] += 1
             continue
         if status == "unknown":
+            # Link status not confirmed, so never propose linking it.
             skipped["unknown_link"] += 1
+            unknown_link.append({"transaction_id": t.get("id"), "date": txn_date(t),
+                                 "amount": txn_amount(t), "title": t.get("title")})
+            continue
         candidates.append(t)
 
     proposals = []
@@ -143,15 +155,24 @@ def build_plan(bills, txns, *, crew_bin=None, account_name="Checking", since="",
         scored.sort(key=lambda x: (-x[0], x[1].get("name") or ""))
         proposals.append((t, scored))
 
-    # One bill occurrence gets at most one transaction: best score wins.
-    claimed: dict[str, tuple[float, str]] = {}
+    # One bill occurrence gets at most one transaction. If two transactions
+    # want the same bill with scores closer than min_margin, neither is linked.
+    wants: dict[str, list[tuple[float, str]]] = {}
     for t, scored in proposals:
         if not scored:
             continue
-        top = scored[0]
-        bid = top[1].get("id")
-        if bid not in claimed or top[0] > claimed[bid][0]:
-            claimed[bid] = (top[0], t.get("id"))
+        if len(scored) > 1 and scored[0][0] - scored[1][0] < min_margin:
+            continue  # ambiguous between bills; does not claim one
+        wants.setdefault(scored[0][1].get("id"), []).append((scored[0][0], t.get("id")))
+    claimed: dict[str, str | None] = {}
+    contested: set[str] = set()
+    for bid, rows in wants.items():
+        rows.sort(key=lambda x: -x[0])
+        if len(rows) > 1 and rows[0][0] - rows[1][0] < min_margin:
+            claimed[bid] = None
+            contested.update(tid for _, tid in rows if rows[0][0] - _ < min_margin)
+        else:
+            claimed[bid] = rows[0][1]
 
     plan, ambiguous, unmatched = [], [], []
     for t, scored in proposals:
@@ -162,12 +183,22 @@ def build_plan(bills, txns, *, crew_bin=None, account_name="Checking", since="",
             continue
         best_score, bill, info = scored[0]
         close = [s for s in scored[1:] if best_score - s[0] < min_margin]
-        if close or claimed.get(bill.get("id"), (0, None))[1] != t.get("id"):
+        if close or t.get("id") in contested or claimed.get(bill.get("id")) != t.get("id"):
             row["candidates"] = [{"bill": s[1].get("name"), "bill_id": s[1].get("id"), **s[2]} for s in scored[:3]]
-            row["reason"] = "more than one bill fits" if close else "bill already matched to a closer transaction"
+            if close:
+                row["reason"] = "more than one bill fits"
+            elif t.get("id") in contested:
+                row["reason"] = "more than one transaction fits this bill about equally"
+            else:
+                row["reason"] = "bill already matched to a closer transaction"
             ambiguous.append(row)
             continue
         occ = occurrence_date(bill, txn_date(t))
+        if not occ or not bill.get("id") or not t.get("id"):
+            row["candidates"] = [{"bill": bill.get("name"), "bill_id": bill.get("id"), **info}]
+            row["reason"] = "no occurrence date or id to link with"
+            ambiguous.append(row)
+            continue
         row.update({"bill": bill.get("name"), "bill_id": bill.get("id"), "occurrence_date": occ, **info})
         row["command"] = (
             f"crew bills pay-occurrence --bill {sh_quote('id:' + str(bill.get('id')))} "
@@ -177,16 +208,25 @@ def build_plan(bills, txns, *, crew_bin=None, account_name="Checking", since="",
     plan.sort(key=lambda r: (r["date"], r["title"] or ""))
     return {"since": since, "until": until, "active_bills": len(active),
             "debits_checked": len(candidates), "skipped": skipped,
-            "plan": plan, "ambiguous": ambiguous, "unmatched": unmatched}
+            "plan": plan, "ambiguous": ambiguous, "unmatched": unmatched, "unknown_link": unknown_link}
 
 
 def execute_plan(plan: list[dict], crew_bin: str) -> int:
     failures = 0
-    for row in plan:
+    for i, row in enumerate(plan):
         cmd = [crew_bin, "bills", "pay-occurrence", "--bill", "id:" + str(row["bill_id"]),
                "--transaction", str(row["transaction_id"]), "--date", str(row["occurrence_date"]),
                "--yes", "--json"]
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
+        try:
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            # Outcome unknown: stop so later links are not sent blindly.
+            row["executed"] = False
+            row["error"] = f"outcome unknown ({type(e).__name__}); check the bill in Crew before retrying"
+            for later in plan[i + 1:]:
+                later["executed"] = False
+                later["error"] = "not attempted after an earlier failure"
+            return failures + 1
         ok = proc.returncode == 0
         row["executed"] = ok
         if not ok:
@@ -214,12 +254,17 @@ def print_plan(result: dict, executed: bool) -> None:
         names = ", ".join(c["bill"] or "?" for c in r["candidates"])
         print(f"  {r['date']}  {money(r['amount']):>10}  {r['title']}  ({r['reason']}: {names})")
     print(f"\nNo bill match: {len(result['unmatched'])}")
+    if result.get("unknown_link"):
+        print(f"\nLink status unknown, not proposed: {len(result['unknown_link'])}")
+        for r in result["unknown_link"]:
+            print(f"  {r['date']}  {money(r['amount']):>10}  {r['title']}")
     if not executed and result["plan"]:
         print("\nDry run. Nothing was linked. Rerun with --yes to link the plan above.")
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Match recent Crew debits to active bills (dry run unless --yes).")
+    ap = argparse.ArgumentParser(description="Match recent Crew debits to active bills (dry run unless --yes).",
+                                 allow_abbrev=False)
     ap.add_argument("--days", type=int, default=14, help="Look back this many days (default 14)")
     ap.add_argument("--account-name", default="Checking", help="Spending account display name (default Checking)")
     ap.add_argument("--min-similarity", type=float, default=0.75, help="Minimum merchant name similarity 0-1 (default 0.75)")
@@ -238,6 +283,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.days < 1:
         ap.error("--days must be >= 1")
+    if args.yes and (args.input_bills or args.input_transactions):
+        ap.error("--yes only works with live Crew data; saved --input-* files are for dry runs")
     crew_bin = resolve_crew_bin(args.crew_bin)
     since = days_ago(args.days)
     try:

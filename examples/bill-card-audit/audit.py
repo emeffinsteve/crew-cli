@@ -31,6 +31,7 @@ from common import (
     card_label,
     card_virtual,
     days_ago,
+    is_external_debit,
     load_bills,
     load_cards,
     load_pockets_doc,
@@ -51,8 +52,8 @@ def pocket_index(pockets_doc: dict) -> dict[str, dict]:
 def card_on_reserve(card: dict, pockets: dict[str, dict], reserve_names: set[str]) -> bool | None:
     """True/False when the card's pocket can be classified, None when unknown."""
     pocket_id = card.get("pocket_id")
-    if pocket_id and pocket_id in pockets:
-        return (pockets[pocket_id].get("type") or "").upper() in RESERVE_POCKET_TYPES
+    if pocket_id and pocket_id in pockets and pockets[pocket_id].get("type"):
+        return pockets[pocket_id]["type"].upper() in RESERVE_POCKET_TYPES
     name = card.get("pocket")
     if name in (None, "", "-"):
         return False  # spends from the account's main pocket
@@ -74,6 +75,8 @@ def audit(bills, cards, pockets_doc, txns, *, stale_days=60, today=None, reserve
         if cid:
             bill_cards.setdefault(cid, []).append(b)
     for c in cards:
+        if not c.get("id"):
+            continue
         for linked in c.get("bills") or []:
             bid = linked.get("id") if isinstance(linked, dict) else linked
             for b in active_bills:
@@ -135,7 +138,7 @@ def audit(bills, cards, pockets_doc, txns, *, stale_days=60, today=None, reserve
     last_charge: dict[str, str] = {}
     for t in txns:
         cid = txn_card_id(t)
-        if cid and (t.get("amount") or 0) < 0:
+        if cid and is_external_debit(t):
             d = txn_date(t)
             if d > last_charge.get(cid, ""):
                 last_charge[cid] = d

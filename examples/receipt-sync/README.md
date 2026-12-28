@@ -56,7 +56,7 @@ Add your own merchants with `--aliases`. See [aliases.example.json](aliases.exam
 }
 ```
 
-Keys are transaction titles (lowercased). Values are substrings to look for in
+Keys are transaction titles (lowercased). Values are matched as whole words or phrases (not inside longer words) in
 the email sender and subject. `long_ship_merchants` lists merchants whose
 receipt email can arrive up to 10 days before the charge posts (default window
 is 6 days). A plain `{"merchant": ["keyword"]}` object also works.

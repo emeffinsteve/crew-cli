@@ -32,3 +32,13 @@ examples/receipt-sync/receipts/
 examples/receipt-sync/*.pdf
 examples/receipt-sync/*aliases.json
 !examples/receipt-sync/aliases.example.json
+
+# Other examples: local saved inputs and outputs. Never commit these.
+examples/*/bills.json
+examples/*/cards.json
+examples/*/pockets.json
+examples/*/txns.json
+examples/*/spending.csv
+examples/schema-drift/*.html
+examples/schema-drift/*snapshot*.json
+examples/schema-drift/baseline*.json

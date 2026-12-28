@@ -207,4 +207,4 @@ python -m unittest discover -s tests -v
 
 Tests mock HTTP. They do not log in and they do not contain a real account. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-An example toolkit that matches email receipts to transactions and attaches them with `transactions upload-receipt` is in [examples/receipt-sync/](examples/receipt-sync/).
+Example toolkits built on the CLI, including receipt sync, bill and card audits, bill matching, spending export, stale bill cleanup, and a schema drift checker, are in [examples/](examples/).

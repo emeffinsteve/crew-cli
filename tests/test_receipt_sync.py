@@ -466,9 +466,14 @@ class ReviewRegressionTests(unittest.TestCase):
         rdir = os.path.join(self.dir, "receipts")
         os.makedirs(rdir)
         self.assertIsNone(mu.find_saved_attachment(rdir, "m1"))
-        with open(os.path.join(rdir, "att_id_m1.pdf"), "wb") as f:
+        keyed = os.path.join(rdir, "att_key_" + mu.message_file_key("m1") + ".pdf")
+        with open(keyed, "wb") as f:
             f.write(b"%PDF-1.4")
-        self.assertEqual(mu.find_saved_attachment(rdir, "m1"), os.path.join(rdir, "att_id_m1.pdf"))
+        self.assertEqual(mu.find_saved_attachment(rdir, "m1"), keyed)
+        # A raw-id filename is not used, so case variants cannot collide.
+        with open(os.path.join(rdir, "att_id_zz.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4")
+        self.assertIsNone(mu.find_saved_attachment(rdir, "zz"))
         weird = "a/b"
         with open(os.path.join(rdir, "att_key_" + mu.message_file_key(weird) + ".pdf"), "wb") as f:
             f.write(b"%PDF-1.4")
@@ -611,6 +616,21 @@ class SanitizeTests(unittest.TestCase):
             self.assertNotIn(bad, out.lower())
         self.assertIn("<b>Total</b>", out)
 
+
+class KeywordTests(unittest.TestCase):
+    def test_word_boundaries(self):
+        self.assertTrue(common.keyword_in("apple", "Apple Store <noreply>"))
+        self.assertFalse(common.keyword_in("apple", "Pineapple Cafe"))
+        self.assertTrue(common.keyword_in("amazon", "amazon.com order"))
+        self.assertFalse(common.keyword_in("", "amazon"))
+
+    def test_pineapple_does_not_match_apple_purchase(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = thread_file(d, "fetched_threads_a.json", {"t1": {"messages": [
+                message("m1", "2026-01-15", "Your receipt", frm="Pineapple Cafe <hi@example.org>", body="$12.34"),
+            ]}})
+            msgs = mu.load_fetched_messages([path])
+        self.assertIsNone(mu.find_best_match(purchase(title="Apple"), msgs, set(), common.DEFAULT_ALIASES))
 
 if __name__ == "__main__":
     unittest.main()

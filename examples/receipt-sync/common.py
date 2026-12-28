@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -120,3 +121,20 @@ def keywords_for(title: str, aliases: dict[str, list[str]]) -> list[str]:
         return aliases[name]
     first = name.split()
     return [first[0]] if first else []
+
+
+def keyword_in(keyword: str, text: str) -> bool:
+    """Case-insensitive match that does not match inside a longer word.
+
+    "apple" matches "Apple Store" but not "Pineapple". Boundaries are only
+    required on sides where the keyword itself starts or ends with a letter or digit.
+    """
+    kw = (keyword or "").lower().strip()
+    if not kw:
+        return False
+    pat = re.escape(kw)
+    if kw[0].isalnum():
+        pat = r"(?<![a-z0-9])" + pat
+    if kw[-1].isalnum():
+        pat = pat + r"(?![a-z0-9])"
+    return re.search(pat, (text or "").lower()) is not None

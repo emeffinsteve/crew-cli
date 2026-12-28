@@ -57,9 +57,6 @@ def build_html(meta: dict) -> str:
 
     if body_html.strip():
         content = sanitize_email_html(body_html)
-        # Matching reads both bodies, so keep the plain-text body too when it adds content.
-        if body_text.strip() and body_text.strip() not in strip_tags(sanitize_email_html(body_html)):
-            content += "<hr><pre style='white-space:pre-wrap'>" + html.escape(body_text) + "</pre>"
     else:
         content = ("<pre style='white-space:pre-wrap;font-family:system-ui,-apple-system,sans-serif;"
                    "font-size:13px;line-height:1.45;'>" + html.escape(body_text) + "</pre>")

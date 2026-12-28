@@ -25,6 +25,7 @@ from common import (
     add_aliases_arg,
     add_crew_bin_arg,
     add_data_dir_arg,
+    keyword_in,
     keywords_for,
     load_aliases,
     resolve_crew_bin,
@@ -174,7 +175,7 @@ def score_candidates(txn: dict, msgs: list[dict], used_msg_ids: set[str],
             continue
         if EXCLUDE_SUBJ_RE.search(m["subject"]):
             continue
-        if not any(kw in m["header_low"] for kw in kws):
+        if not any(keyword_in(kw, m["header_low"]) for kw in kws):
             continue
         if not amount_matches(txn["amount"], m["searchable"]):
             continue
@@ -336,12 +337,10 @@ def find_saved_attachment(receipts_dir: str, message_id: str) -> str | None:
     """A real PDF attachment saved earlier for this message.
 
     Looked up as receipts/att_key_<key>.pdf where key is message_file_key(message_id),
-    falling back to receipts/att_id_<message_id>.pdf when the raw id is filename-safe.
-    The distinct prefixes keep one message's key from colliding with another's raw id.
+    Only the hashed key is used, so two different message ids never share a file,
+    including on case-insensitive filesystems.
     """
     names = [f"att_key_{message_file_key(message_id)}.pdf"]
-    if re.fullmatch(r"[A-Za-z0-9._-]+", message_id) and message_id not in (".", ".."):
-        names.append(f"att_id_{message_id}.pdf")
     for name in names:
         path = os.path.join(receipts_dir, name)
         if os.path.isfile(path) and os.path.getsize(path) > 0:
@@ -407,7 +406,7 @@ def main() -> int:
         if not args.yes:
             continue
         try:
-            # Prefer a real PDF attachment saved earlier (att_key_<key>.pdf or att_id_<message_id>.pdf)
+            # Prefer a real PDF attachment saved earlier as receipts/att_key_<key>.pdf
             att_override = find_saved_attachment(receipts_dir, m["message_id"])
             if att_override:
                 upload_path = att_override

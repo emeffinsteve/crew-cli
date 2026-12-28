@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (
     add_aliases_arg,
     add_data_dir_arg,
+    keyword_in,
     keywords_for,
     load_aliases,
     resolve_data_dir,
@@ -91,7 +92,7 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
             # forward, so a thread active long after the charge can still hold the receipt.
             if delta < -days_before:
                 continue
-            if not any(kw in th["hay"] for kw in kws):
+            if not any(keyword_in(kw, th["hay"]) for kw in kws):
                 continue
             amt_in_snip = amount_matches(p["amount"], th["subject"] + " " + th["snippet"])
             score = (100 if amt_in_snip else 0) - abs(delta) * 2

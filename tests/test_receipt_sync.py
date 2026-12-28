@@ -558,7 +558,7 @@ class ReviewRegressionTests(unittest.TestCase):
             {"thread_id": "late", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-21"},
             {"thread_id": "same", "subject": "Thanks for your order", "snippet": "Details inside", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
         ]
-        _, tids, hits = find_candidates.find_candidates([purchase(typ="CARD")], threads, ALIASES)
+        _, tids, _ = find_candidates.find_candidates([purchase(typ="CARD")], threads, ALIASES)
         self.assertIn("same", tids)
 
     def test_amount_hit_keeps_fallback_candidates(self):
@@ -569,6 +569,19 @@ class ReviewRegressionTests(unittest.TestCase):
         _, tids, hits = find_candidates.find_candidates([purchase()], threads, ALIASES)
         self.assertEqual(tids, {"hit", "other"})
         self.assertEqual(hits, 1)
+
+    def test_late_reply_thread_still_a_candidate(self):
+        threads = [{"thread_id": "reply", "subject": "Your receipt", "snippet": "Details", "participants": ["Example Store"], "last_message_at": "2026-01-22"}]
+        _, tids, _ = find_candidates.find_candidates([purchase()], threads, ALIASES)
+        self.assertEqual(tids, {"reply"})
+
+    def test_statement_amount_hits_do_not_fill_fallback_slots(self):
+        threads = [
+            {"thread_id": "s" + str(i), "subject": "Your monthly statement", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-15"}
+            for i in range(4)
+        ] + [{"thread_id": "real", "subject": "Thanks for your order", "snippet": "Details inside", "participants": ["Example Store"], "last_message_at": "2026-01-15"}]
+        _, tids, _ = find_candidates.find_candidates([purchase()], threads, ALIASES)
+        self.assertIn("real", tids)
 
 
 class SanitizeTests(unittest.TestCase):

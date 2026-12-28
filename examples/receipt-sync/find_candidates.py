@@ -64,7 +64,7 @@ def index_threads(threads: list[dict]) -> list[dict]:
 
 
 def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[str, list[str]],
-                    days_before: int = 10, days_after: int = 6,
+                    days_before: int = 10, days_after: int = 30,
                     long_ship: set[str] | None = None) -> tuple[dict, set[str], int]:
     """Return (candidates_by_txn, unique_thread_ids, direct_amount_hits)."""
     parsed = index_threads(threads)
@@ -107,10 +107,7 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
                 "score": score,
             })
         cands.sort(key=lambda x: -x["score"])
-        # Keep every candidate that already shows the amount, else the top 4.
-        # Threads whose subject the final matcher would reject (statements,
-        # reminders, shipping notices) do not count as amount hits, so they
-        # cannot crowd out a real receipt.
+        # Keep every candidate that already shows the amount, plus fallbacks.
         eligible = [
             c for c in cands
             if not EXCLUDE_SUBJ_RE.search(c["subject"])
@@ -121,7 +118,9 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         # date can be later than the receipt message itself, and the merchant
         # may appear only in the snippet at this stage.
         hits_ = [c for c in eligible if c["amt_in_snip"]]
-        fallback = [c for c in cands if c not in hits_][:4]
+        rest = [c for c in cands if c not in hits_]
+        # Eligible fallbacks first, so statements or out-of-window threads do not fill the slots.
+        fallback = ([c for c in rest if c in eligible] + [c for c in rest if c not in eligible])[:4]
         top = hits_ + fallback
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}
@@ -137,7 +136,7 @@ def main() -> int:
     ap.add_argument("--email-index", default=None, help="Email thread index JSON (default: <data-dir>/email_index.json)")
     ap.add_argument("--out", default=None, help="Output JSON (default: <data-dir>/candidate_matches.json)")
     ap.add_argument("--days-before", type=int, default=10, help="Email may be this many days before the charge")
-    ap.add_argument("--days-after", type=int, default=6, help="Email may be this many days after the charge")
+    ap.add_argument("--days-after", type=int, default=30, help="Thread last activity may be this many days after the charge (later replies move it)")
     add_data_dir_arg(ap)
     add_aliases_arg(ap)
     args = ap.parse_args()

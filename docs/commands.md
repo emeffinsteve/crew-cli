@@ -472,7 +472,7 @@ crew transactions upload-receipt <txn-id> receipt.png --yes
 
 The file is sent the same way the Crew web app sends it: `multipart/form-data` with `query`, `variables` (the file position replaced by the path `input.receiptImage`), and a file part named `input.receiptImage`. After the upload the CLI re-reads the transaction and fails (exit 1) if `receiptImageUrl` is still empty. WebP, HEIC and other types are refused (exit 2); convert them to JPEG, PNG or PDF first.
 
-To match email receipts to transactions in bulk, see the [receipt-sync example](../examples/receipt-sync/).
+To match email receipts to transactions in bulk, see the [receipt-sync example](../examples/receipt-sync/). Other example toolkits are listed in [examples/](../examples/).
 
 ### transactions delete-receipt
 

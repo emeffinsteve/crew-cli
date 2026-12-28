@@ -81,7 +81,8 @@ def parse_dt(s: str) -> datetime:
 
 def strip_html(h: str) -> str:
     txt = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", h, flags=re.DOTALL | re.IGNORECASE)
-    txt = re.sub(r"<[^>]+>", " ", txt)
+    # Drop tags without adding spaces so amounts split across tags stay intact.
+    txt = re.sub(r"<[^>]+>", "", txt)
     txt = re.sub(r"&nbsp;|&#160;", " ", txt)
     txt = re.sub(r"\s+", " ", txt)
     return txt
@@ -205,52 +206,61 @@ def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
                  aliases: dict[str, list[str]], long_ship: set[str]) -> list[tuple[dict, dict]]:
     """One-to-one matching: each message is used for at most one transaction, across runs.
 
-    Pairs are assigned globally from the highest score down, so repeated purchases
-    at the same merchant and amount do not depend on input order. When two
-    transactions tie for the same message, the earlier transaction date wins.
+    Uses maximum bipartite matching, preferring higher-scoring pairs, so the
+    number of matched transactions is as large as possible and does not depend
+    on input order.
     """
     used_msgs = set(state.get("used_messages", {}).keys())
-    pending = []
+    pending: list[dict] = []
+    seen_ids: set[str] = set()
     for p in purchases:
         cur = state["transactions"].get(p["id"], {})
-        if cur.get("status") in DONE_STATUSES or p.get("has_receipt"):
+        if cur.get("status") in DONE_STATUSES or p.get("has_receipt") or p["id"] in seen_ids:
             continue
+        seen_ids.add(p["id"])
         pending.append(p)
 
-    pairs = []
+    # txn id -> candidate messages, best first
+    options: dict[str, list[dict]] = {}
     for p in pending:
-        for score, dist, m in score_candidates(p, msgs, used_msgs, aliases, long_ship):
-            pairs.append((-score, dist, p["date"], p["id"], m["message_id"], p, m))
-    pairs.sort(key=lambda x: x[:5])
+        options[p["id"]] = [m for _, _, m in score_candidates(p, msgs, used_msgs, aliases, long_ship)]
 
-    taken_txns: set[str] = set()
-    chosen: dict[str, dict] = {}
-    for _, _, _, _, mid, p, m in pairs:
-        if p["id"] in taken_txns or mid in used_msgs:
-            continue
-        taken_txns.add(p["id"])
-        used_msgs.add(mid)
-        chosen[p["id"]] = m
-    return [(p, chosen[p["id"]]) for p in pending if p["id"] in chosen]
+    msg_owner: dict[str, str] = {}
+
+    def assign(tid: str, visited: set[str]) -> bool:
+        for m in options[tid]:
+            mid = m["message_id"]
+            if mid in visited:
+                continue
+            visited.add(mid)
+            owner = msg_owner.get(mid)
+            if owner is None or assign(owner, visited):
+                msg_owner[mid] = tid
+                return True
+        return False
+
+    for p in pending:
+        assign(p["id"], set())
+
+    by_id = {m["message_id"]: m for m in msgs}
+    txn_msg = {tid: mid for mid, tid in msg_owner.items()}
+    return [(p, by_id[txn_msg[p["id"]]]) for p in pending if p["id"] in txn_msg]
 
 
 def message_file_key(message_id: str) -> str:
-    """Stable, filename-safe, collision-free key for a message id."""
-    safe = re.sub(r"[^a-zA-Z0-9]+", "_", message_id).strip("_")[:24]
-    digest = hashlib.sha256(message_id.encode("utf-8")).hexdigest()[:10]
-    return f"{safe}_{digest}" if safe else digest
+    """Stable, filename-safe, collision-free key for a message id (lowercase hex hash)."""
+    return hashlib.sha256(message_id.encode("utf-8")).hexdigest()[:16]
 
 
 def find_saved_attachment(receipts_dir: str, message_id: str) -> str | None:
-    """A real PDF attachment saved earlier as receipts/att_<message_id>.pdf.
+    """A real PDF attachment saved earlier for this message.
 
-    The raw id is used when it is filename-safe; otherwise the hashed key from
-    message_file_key() is used, so distinct ids never share a file.
+    Looked up as receipts/att_<key>.pdf where key is message_file_key(message_id),
+    falling back to receipts/att_<message_id>.pdf when the raw id is filename-safe.
     """
-    names = []
+    names = [f"att_{message_file_key(message_id)}.pdf"]
     if re.fullmatch(r"[A-Za-z0-9._-]+", message_id) and message_id not in (".", ".."):
         names.append(f"att_{message_id}.pdf")
-    names.append(f"att_{message_file_key(message_id)}.pdf")
     for name in names:
         path = os.path.join(receipts_dir, name)
         if os.path.isfile(path) and os.path.getsize(path) > 0:

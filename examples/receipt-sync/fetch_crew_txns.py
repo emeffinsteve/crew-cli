@@ -63,6 +63,11 @@ def main() -> int:
         ))
     txns = data.get("transactions", data) if isinstance(data, dict) else data
     filtered = filter_transactions(txns, args.since, args.until, args.account_name)
+    if len(txns) >= args.limit:
+        oldest = min(((t.get("occurredAt") or "")[:10] for t in txns if t.get("occurredAt")), default="")
+        if oldest and oldest > args.since:
+            print(f"WARNING: crew returned the --limit of {args.limit} transactions and the oldest is {oldest}, "
+                  f"after --since {args.since}. The window may be incomplete; rerun with a higher --limit.")
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:

@@ -51,6 +51,11 @@ def main() -> int:
         ))
     txns = d.get("transactions", d) if isinstance(d, dict) else d
     all_txns = filter_transactions(txns, args.since, args.until, args.account_name)
+    if len(txns) >= args.limit:
+        oldest = min(((t.get("occurredAt") or "")[:10] for t in txns if t.get("occurredAt")), default="")
+        if oldest and oldest > args.since:
+            print(f"WARNING: crew returned the --limit of {args.limit} transactions and the oldest is {oldest}, "
+                  f"after --since {args.since}. The window may be incomplete; rerun with a higher --limit.")
 
     purchases = [t for t in all_txns if is_purchase(t)]
     non_purchases = [t for t in all_txns if not is_purchase(t)]
@@ -78,10 +83,10 @@ def main() -> int:
     print(f"Transactions with a receipt: {len(with_rcpt_all)} / {len(all_txns)} ({pct(len(with_rcpt_all), len(all_txns))})")
     print(f"External debits with a receipt: {len(with_rcpt_purch)} / {len(purchases)} ({pct(len(with_rcpt_purch), len(purchases))})")
     print("State counts:", dict(status_counts))
-    print(); print("Top merchants with receipts:")
+    print(); print("State: top merchants with receipts:")
     for m, c in matched.most_common(15):
         print(f"  {c:2d}x {m}")
-    print(); print("Top merchants with no email receipt found:")
+    print(); print("State: top merchants with no email receipt found:")
     for m, c in unmatched.most_common(12):
         print(f"  {c:2d}x {m}")
     return 0

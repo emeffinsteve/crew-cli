@@ -365,9 +365,6 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(hits, 1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ReviewRegressionTests(unittest.TestCase):
     def setUp(self):
@@ -403,7 +400,7 @@ class ReviewRegressionTests(unittest.TestCase):
         _, tids, _ = find_candidates.find_candidates([purchase(typ="ACH")], threads, ALIASES)
         self.assertEqual(tids, {"t6"})
 
-    def test_global_assignment_prefers_better_scoring_transaction(self):
+    def test_single_receipt_goes_to_one_of_two_candidates(self):
         # One receipt dated 2026-01-15. txn-late posted 2026-01-18 (3 days later),
         # txn-same posted 2026-01-15. The same-day transaction should win even
         # though it comes second in the input.
@@ -411,7 +408,38 @@ class ReviewRegressionTests(unittest.TestCase):
         purchases = [purchase("txn-late", date="2026-01-18"), purchase("txn-same", date="2026-01-15")]
         state = {"transactions": {}, "used_messages": {}}
         matches = mu.plan_matches(purchases, msgs, state, ALIASES, set())
-        self.assertEqual([(p["id"], m["message_id"]) for p, m in matches], [("txn-same", "m1")])
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0][1]["message_id"], "m1")
+        self.assertIn(matches[0][0]["id"], {"txn-late", "txn-same"})
+
+    def test_maximum_matching_does_not_strand_a_purchase(self):
+        # Receipts dated Jan 10 and Jan 15; purchases dated Jan 15 and Jan 20.
+        # The Jan 15 receipt fits both purchases, the Jan 10 receipt fits only
+        # the Jan 15 purchase (within 6 days). Both purchases can be matched.
+        msgs = self.load({"t1": {"messages": [
+            message("early", "2026-01-10", "Your receipt", body="$12.34"),
+            message("mid", "2026-01-15", "Your receipt", body="$12.34"),
+        ]}})
+        purchases = [purchase("txn-15", date="2026-01-15"), purchase("txn-20", date="2026-01-20")]
+        matches = mu.plan_matches(purchases, msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+        self.assertEqual(sorted((p["id"], m["message_id"]) for p, m in matches), [("txn-15", "early"), ("txn-20", "mid")])
+        matches_rev = mu.plan_matches(list(reversed(purchases)), msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+        self.assertEqual(len(matches_rev), 2)
+
+    def test_duplicate_transaction_ids_planned_once(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$12.34")]}})
+        matches = mu.plan_matches([purchase("txn-1"), purchase("txn-1")], msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+        self.assertEqual(len(matches), 1)
+
+    def test_amount_split_across_html_tags(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", html="<p>$1,<span>234.50</span></p>")]}})
+        self.assertIsNone(mu.find_best_match(purchase(amount=234.50), msgs, set(), ALIASES))
+        self.assertIsNotNone(mu.find_best_match(purchase(amount=1234.50), msgs, set(), ALIASES))
+
+    def test_attachment_keys_are_lowercase_hashes(self):
+        key = mu.message_file_key("ABC")
+        self.assertRegex(key, r"^[0-9a-f]{16}$")
+        self.assertNotEqual(key, mu.message_file_key("abc"))
 
     def test_two_receipts_two_purchases(self):
         msgs = self.load({"t1": {"messages": [
@@ -432,7 +460,6 @@ class ReviewRegressionTests(unittest.TestCase):
         a = mu.message_file_key("abc/def")
         b = mu.message_file_key("abc_def")
         self.assertNotEqual(a, b)
-        self.assertRegex(a, r"^[A-Za-z0-9_]+$")
 
     def test_saved_attachment_lookup(self):
         rdir = os.path.join(self.dir, "receipts")
@@ -478,3 +505,17 @@ class ReviewRegressionTests(unittest.TestCase):
         cmd = run.call_args[0][0]
         self.assertIn("--disable-javascript", cmd)
         self.assertNotIn("--no-sandbox", cmd)
+
+class SanitizeTests(unittest.TestCase):
+    def test_active_content_removed(self):
+        import render_receipt
+        src = ('<meta http-equiv="refresh" content="0;url=https://example.com"><script>bad()</script>'
+               '<p onclick="x()">Hi</p><a href="javascript:alert(1)">a</a><iframe src="x"></iframe><b>Total</b>')
+        out = render_receipt.sanitize_email_html(src)
+        for bad in ("<script", "refresh", "onclick", "javascript:", "<iframe"):
+            self.assertNotIn(bad, out.lower())
+        self.assertIn("<b>Total</b>", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,6 +6,7 @@ import argparse
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -26,6 +27,20 @@ def find_chrome(override: str | None = None) -> str:
     return CHROME_CANDIDATES[0]
 
 
+ACTIVE_TAGS = ("script", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "noscript", "template")
+
+
+def sanitize_email_html(h: str) -> str:
+    """Remove scripts, embedded frames/objects, meta refresh, base tags, and inline event handlers."""
+    for tag in ACTIVE_TAGS:
+        h = re.sub(rf"<{tag}\b[^>]*>.*?</{tag}\s*>", " ", h, flags=re.DOTALL | re.IGNORECASE)
+        h = re.sub(rf"</?{tag}\b[^>]*>", " ", h, flags=re.IGNORECASE)
+    h = re.sub(r"<(meta|base|link)\b[^>]*>", " ", h, flags=re.IGNORECASE)
+    h = re.sub(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", " ", h, flags=re.IGNORECASE)
+    h = re.sub(r"(href|src|action)\s*=\s*(\"\s*javascript:[^\"]*\"|'\s*javascript:[^']*')", " ", h, flags=re.IGNORECASE)
+    return h
+
+
 def build_html(meta: dict) -> str:
     subj = html.escape(meta.get("subject") or "Email Receipt")
     frm = html.escape(meta.get("from") or "")
@@ -36,12 +51,12 @@ def build_html(meta: dict) -> str:
     body_text = meta.get("body_text") or ""
 
     if body_html.strip():
-        content = body_html
+        content = sanitize_email_html(body_html)
     else:
         content = ("<pre style='white-space:pre-wrap;font-family:system-ui,-apple-system,sans-serif;"
                    "font-size:13px;line-height:1.45;'>" + html.escape(body_text) + "</pre>")
 
-    # Email HTML is untrusted: drop active content and block remote loads.
+    # Email HTML is untrusted: remove active or navigating elements before rendering.
     return f"""<!doctype html>
 <html>
 <head>

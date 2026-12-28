@@ -3,8 +3,9 @@
 A small, idempotent toolkit that attaches email receipts to Crew transactions
 through the `crew` CLI. It finds purchases, looks for a matching receipt email,
 renders the email to a PDF (or uses a saved PDF attachment), uploads it with
-`crew transactions upload-receipt`, and remembers what it did so a later run
-skips receipts it already uploaded.
+`crew transactions upload-receipt`, and records what it did so later runs
+skip receipts it already uploaded. Run one sync at a time; the state file is
+not locked.
 
 Everything here is an example. It holds no account data. All inputs, outputs,
 rendered receipts, and state live in a local data directory that is gitignored.
@@ -35,7 +36,7 @@ Files in the data directory:
 | `email_index.json` | you | Thread summaries: `thread_id`, `subject`, `snippet`, `participants`, `last_message_at` |
 | `candidate_matches.json` | `find_candidates.py` | Candidate threads per purchase |
 | `fetched_threads*.json` | you | Full threads keyed by thread id, each with `messages` |
-| `receipts/` | `match_and_upload.py` | Rendered PDFs; put saved PDF attachments here as `att_<message_id>.pdf` (if the id has characters that are not filename-safe, use `att_<key>.pdf` where the key is the sanitized id plus a short hash, as printed by the script) |
+| `receipts/` | `match_and_upload.py` | Rendered PDFs. Save a real PDF attachment as `att_<key>.pdf`, where the key is the first 16 hex characters of the SHA-256 of the message id (`message_file_key()` in `match_and_upload.py`). `att_<message_id>.pdf` also works when the id is filename-safe |
 | `state.json` | `match_and_upload.py` | Per-transaction status and used message ids |
 
 ## Merchant aliases
@@ -108,7 +109,10 @@ Transactions that already had a receipt or were uploaded earlier are skipped.
 together with `--yes`, and it never marks a transaction that matched in this run
 but was not uploaded (for example because of `--limit` or an upload error).
 
-Rendered PDFs are built with JavaScript disabled and remote loads blocked.
+Before rendering, scripts, frames, embedded objects, meta refresh tags, and
+inline event handlers are removed from the email HTML. Rendering also runs with
+JavaScript disabled, remote loads blocked by a content security policy, and DNS
+lookups blocked.
 
 Uploads only happen with `--yes`. After each upload the script checks that the
 CLI reports the receipt is attached before recording it in state.

@@ -361,7 +361,7 @@ class CandidateTests(unittest.TestCase):
         ]
         cands, tids, hits = find_candidates.find_candidates([purchase(), purchase("txn-2", has_receipt=True)], threads, ALIASES)
         self.assertEqual(list(cands), ["txn-1"])
-        self.assertEqual(tids, {"t1"})
+        self.assertEqual(tids, {"t1", "t2"})  # promo-titled threads stay as fallbacks
         self.assertEqual(hits, 1)
 
 

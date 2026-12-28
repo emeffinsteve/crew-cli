@@ -86,8 +86,6 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
 
         cands = []
         for th in parsed:
-            if th["is_promo"]:
-                continue
             delta = (th["dt"] - tdt).days
             # Only the early side is bounded: later replies move last_message_at
             # forward, so a thread active long after the charge can still hold the receipt.
@@ -114,13 +112,13 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
             if not EXCLUDE_SUBJ_RE.search(c["subject"])
             and -match_before <= c["delta_days"] <= match_after
         ]
-        # Amount hits first, then the best few other candidates as fallbacks.
+        # Amount hits first, then the other candidates as fallbacks.
         # Fallbacks come from all candidates, because a thread's last message
         # date can be later than the receipt message itself, and the merchant
         # may appear only in the snippet at this stage.
         hits_ = [c for c in eligible if c["amt_in_snip"]]
         rest = [c for c in cands if c not in hits_]
-        # Eligible fallbacks first, so statements or out-of-window threads do not fill the slots.
+        # Eligible fallbacks first, so statements or out-of-window threads do not crowd out eligible ones.
         # Every eligible fallback is kept; ineligible ones (statements, threads
         # whose last activity is outside the match window) are kept as well.
         # Thread subjects are only summaries; a thread titled like a statement can

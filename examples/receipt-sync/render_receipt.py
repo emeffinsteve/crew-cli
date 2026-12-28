@@ -27,7 +27,7 @@ def find_chrome(override: str | None = None) -> str:
     return CHROME_CANDIDATES[0]
 
 
-ACTIVE_TAGS = ("script", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "noscript", "template")
+ACTIVE_TAGS = ("script", "iframe", "frame", "frameset", "object", "embed", "applet", "noscript", "template")
 
 
 def sanitize_email_html(h: str) -> str:
@@ -36,6 +36,7 @@ def sanitize_email_html(h: str) -> str:
         h = re.sub(rf"<{tag}\b[^>]*>.*?</{tag}\s*>", " ", h, flags=re.DOTALL | re.IGNORECASE)
         h = re.sub(rf"</?{tag}\b[^>]*>", " ", h, flags=re.IGNORECASE)
     h = re.sub(r"<(meta|base|link)\b[^>]*>", " ", h, flags=re.IGNORECASE)
+    h = re.sub(r"</?form\b[^>]*>", " ", h, flags=re.IGNORECASE)
     h = re.sub(r"\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", " ", h, flags=re.IGNORECASE)
     h = re.sub(r"(href|src|action)\s*=\s*(\"\s*javascript:[^\"]*\"|'\s*javascript:[^']*')", " ", h, flags=re.IGNORECASE)
     return h

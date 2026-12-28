@@ -583,6 +583,12 @@ class ReviewRegressionTests(unittest.TestCase):
         _, tids, _ = find_candidates.find_candidates([purchase()], threads, ALIASES)
         self.assertIn("real", tids)
 
+    def test_form_wrapper_keeps_visible_content(self):
+        import render_receipt
+        out = render_receipt.sanitize_email_html("<form action='x'><p>Total</p></form>")
+        self.assertIn("<p>Total</p>", out)
+        self.assertNotIn("<form", out)
+
 
 class SanitizeTests(unittest.TestCase):
     def test_active_content_removed(self):

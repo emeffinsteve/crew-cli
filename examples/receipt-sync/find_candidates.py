@@ -64,7 +64,8 @@ def index_threads(threads: list[dict]) -> list[dict]:
 
 
 def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[str, list[str]],
-                    days_before: int = 10, days_after: int = 6) -> tuple[dict, set[str], int]:
+                    days_before: int = 10, days_after: int = 6,
+                    long_ship: set[str] | None = None) -> tuple[dict, set[str], int]:
     """Return (candidates_by_txn, unique_thread_ids, direct_amount_hits)."""
     parsed = index_threads(threads)
     candidates_by_txn: dict = {}
@@ -78,6 +79,10 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         if not kws:
             continue
         tdt = parse_dt(p["date"])
+        # Same window the final matcher uses for this transaction.
+        mname = (p.get("title") or "").lower().strip()
+        match_before = 10 if mname in (long_ship or set()) else 6
+        match_after = 6 if p.get("type") == "ACH" else 4
 
         cands = []
         for th in parsed:
@@ -106,7 +111,11 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         # Threads whose subject the final matcher would reject (statements,
         # reminders, shipping notices) do not count as amount hits, so they
         # cannot crowd out a real receipt.
-        eligible = [c for c in cands if not EXCLUDE_SUBJ_RE.search(c["subject"])]
+        eligible = [
+            c for c in cands
+            if not EXCLUDE_SUBJ_RE.search(c["subject"])
+            and -match_before <= c["delta_days"] <= match_after
+        ]
         top = [c for c in eligible if c["amt_in_snip"]] or eligible[:4]
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}
@@ -134,9 +143,9 @@ def main() -> int:
         threads = json.load(f)
     if isinstance(threads, dict):
         threads = threads.get("threads", [])
-    aliases, _ = load_aliases(args.aliases)
+    aliases, long_ship = load_aliases(args.aliases)
 
-    cands, tids, hits = find_candidates(purchases, threads, aliases, args.days_before, args.days_after)
+    cands, tids, hits = find_candidates(purchases, threads, aliases, args.days_before, args.days_after, long_ship)
     out = args.out or os.path.join(data_dir, "candidate_matches.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump({"candidates_by_txn": cands, "unique_thread_ids": sorted(tids)}, f, indent=2)

@@ -552,6 +552,15 @@ class ReviewRegressionTests(unittest.TestCase):
         _, tids, _ = find_candidates.find_candidates([purchase()], threads, ALIASES)
         self.assertIn("rcpt", tids)
 
+    def test_out_of_window_amount_candidate_does_not_hide_receipt(self):
+        threads = [
+            {"thread_id": "late", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-21"},
+            {"thread_id": "same", "subject": "Thanks for your order", "snippet": "Details inside", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+        ]
+        _, tids, hits = find_candidates.find_candidates([purchase(typ="CARD")], threads, ALIASES)
+        self.assertIn("same", tids)
+        self.assertEqual(hits, 0)
+
 
 class SanitizeTests(unittest.TestCase):
     def test_active_content_removed(self):

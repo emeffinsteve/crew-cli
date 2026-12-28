@@ -51,7 +51,8 @@ def main() -> int:
         ))
     txns = d.get("transactions", d) if isinstance(d, dict) else d
     all_txns = filter_transactions(txns, args.since, args.until, args.account_name)
-    if len(txns) >= args.limit:
+    live_read = not (args.input and not args.live)
+    if live_read and len(txns) >= args.limit:
         oldest = min(((t.get("occurredAt") or "")[:10] for t in txns if t.get("occurredAt")), default="")
         if oldest and oldest >= args.since:
             print(f"ERROR: crew returned the --limit of {args.limit} transactions and the oldest is {oldest}, "

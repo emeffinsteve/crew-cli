@@ -325,7 +325,7 @@ def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
 
 
 def message_file_key(message_id: str) -> str:
-    """Stable, filename-safe, collision-free key for a message id (lowercase hex hash)."""
+    """Stable, filename-safe, collision-resistant key for a message id (lowercase hex hash)."""
     return hashlib.sha256(message_id.encode("utf-8")).hexdigest()[:16]
 
 

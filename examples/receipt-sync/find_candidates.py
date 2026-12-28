@@ -116,7 +116,13 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
             if not EXCLUDE_SUBJ_RE.search(c["subject"])
             and -match_before <= c["delta_days"] <= match_after
         ]
-        top = [c for c in eligible if c["amt_in_snip"]] or eligible[:4]
+        # Amount hits first, then the best few other candidates as fallbacks.
+        # Fallbacks come from all candidates, because a thread's last message
+        # date can be later than the receipt message itself, and the merchant
+        # may appear only in the snippet at this stage.
+        hits_ = [c for c in eligible if c["amt_in_snip"]]
+        fallback = [c for c in cands if c not in hits_][:4]
+        top = hits_ + fallback
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}
             if any(c["amt_in_snip"] for c in top):

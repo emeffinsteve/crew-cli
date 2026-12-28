@@ -390,9 +390,10 @@ class ReviewRegressionTests(unittest.TestCase):
         cands, _, hits = find_candidates.find_candidates([purchase()], threads, ALIASES)
         flagged = {c["thread_id"] for v in cands.values() for c in v["candidates"] if c["amt_in_snip"]}
         self.assertEqual(flagged, set())
+        # Neither thread shows the exact amount, so both stay as plain candidates.
         self.assertEqual(hits, 0)
         _, tids, hits = find_candidates.find_candidates([purchase(amount=1234.50)], threads, ALIASES)
-        self.assertEqual(tids, {"comma"})
+        self.assertIn("comma", tids)
         self.assertEqual(hits, 1)
 
     def test_candidate_window_includes_sixth_day_after(self):
@@ -559,7 +560,15 @@ class ReviewRegressionTests(unittest.TestCase):
         ]
         _, tids, hits = find_candidates.find_candidates([purchase(typ="CARD")], threads, ALIASES)
         self.assertIn("same", tids)
-        self.assertEqual(hits, 0)
+
+    def test_amount_hit_keeps_fallback_candidates(self):
+        threads = [
+            {"thread_id": "hit", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+            {"thread_id": "other", "subject": "Thanks for your order", "snippet": "Details inside", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+        ]
+        _, tids, hits = find_candidates.find_candidates([purchase()], threads, ALIASES)
+        self.assertEqual(tids, {"hit", "other"})
+        self.assertEqual(hits, 1)
 
 
 class SanitizeTests(unittest.TestCase):

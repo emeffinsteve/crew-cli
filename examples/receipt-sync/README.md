@@ -102,8 +102,8 @@ A message matches a purchase only when all of these hold:
   survey, refund, or cancellation.
 
 Each email message is attached to at most one transaction, including across
-runs (`used_messages` in `state.json`). Pairs are assigned from the best score
-down across all purchases, so the result does not depend on input order.
+runs (`used_messages` in `state.json`). Matching first finds as many one-to-one
+pairs as possible, then improves their scores, and does not depend on input order.
 Transactions that already had a receipt or were uploaded earlier are skipped.
 `--finalize-missing` marks the rest as `no_receipt_found`; it only writes state
 together with `--yes`, and it never marks a transaction that matched in this run

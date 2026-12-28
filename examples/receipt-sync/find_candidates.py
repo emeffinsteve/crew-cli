@@ -21,7 +21,7 @@ from common import (
     load_aliases,
     resolve_data_dir,
 )
-from match_and_upload import amount_matches
+from match_and_upload import EXCLUDE_SUBJ_RE, amount_matches
 
 # Obvious marketing or survey subjects. Kept only if the subject also looks transactional.
 SKIP_SUBJ_RE = re.compile(
@@ -102,8 +102,12 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
                 "score": score,
             })
         cands.sort(key=lambda x: -x["score"])
-        # Keep every candidate that already shows the amount, else the top 4
-        top = [c for c in cands if c["amt_in_snip"]] or cands[:4]
+        # Keep every candidate that already shows the amount, else the top 4.
+        # Threads whose subject the final matcher would reject (statements,
+        # reminders, shipping notices) do not count as amount hits, so they
+        # cannot crowd out a real receipt.
+        eligible = [c for c in cands if not EXCLUDE_SUBJ_RE.search(c["subject"])]
+        top = [c for c in eligible if c["amt_in_snip"]] or eligible[:4]
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}
             if any(c["amt_in_snip"] for c in top):

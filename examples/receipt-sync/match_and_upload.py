@@ -233,7 +233,8 @@ def improve_by_score(txn_owner_map: dict[str, str], options: dict[str, list[dict
     while improved and rounds < 50:
         improved = False
         rounds += 1
-        for tid, cands in options.items():
+        for tid in sorted(options):
+            cands = options[tid]
             cur_mid = txn_msg.get(tid)
             cur_score = scores.get((tid, cur_mid), 0) if cur_mid else 0
             for m in cands:
@@ -403,7 +404,7 @@ def main() -> int:
         if not args.yes:
             continue
         try:
-            # Prefer a real PDF attachment saved earlier as receipts/att_<message_id>.pdf
+            # Prefer a real PDF attachment saved earlier (att_key_<key>.pdf or att_id_<message_id>.pdf)
             att_override = find_saved_attachment(receipts_dir, m["message_id"])
             if att_override:
                 upload_path = att_override

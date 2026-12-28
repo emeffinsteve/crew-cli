@@ -530,6 +530,28 @@ class ReviewRegressionTests(unittest.TestCase):
         # A raw id that equals another message's key must not pick up that file.
         self.assertIsNone(mu.find_saved_attachment(rdir, other_key))
 
+    def test_match_quality_is_independent_of_purchase_order(self):
+        import itertools
+        msgs = self.load({"t1": {"messages": [
+            message("plain12", "2026-01-12", "Example Store update", body="$12.34"),
+            message("rcpt15", "2026-01-15", "Your receipt", body="$12.34"),
+            message("rcpt16", "2026-01-16", "Your receipt", body="$12.34"),
+        ]}})
+        base = [purchase("p11", date="2026-01-11"), purchase("p13", date="2026-01-13"), purchase("p15", date="2026-01-15")]
+        results = set()
+        for perm in itertools.permutations(base):
+            matches = mu.plan_matches(list(perm), msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+            results.add(tuple(sorted((p["id"], m["message_id"]) for p, m in matches)))
+        self.assertEqual(len(results), 1, results)
+
+    def test_statement_candidate_does_not_hide_receipt(self):
+        threads = [
+            {"thread_id": "stmt", "subject": "Your monthly statement", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+            {"thread_id": "rcpt", "subject": "Thanks for your order", "snippet": "Details inside", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+        ]
+        _, tids, _ = find_candidates.find_candidates([purchase()], threads, ALIASES)
+        self.assertIn("rcpt", tids)
+
 
 class SanitizeTests(unittest.TestCase):
     def test_active_content_removed(self):

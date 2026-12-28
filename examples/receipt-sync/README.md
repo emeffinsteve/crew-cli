@@ -36,7 +36,7 @@ Files in the data directory:
 | `email_index.json` | you | Thread summaries: `thread_id`, `subject`, `snippet`, `participants`, `last_message_at` |
 | `candidate_matches.json` | `find_candidates.py` | Candidate threads per purchase |
 | `fetched_threads*.json` | you | Full threads keyed by thread id, each with `messages` |
-| `receipts/` | `match_and_upload.py` | Rendered PDFs. Save a real PDF attachment as `att_<key>.pdf`, where the key is the first 16 hex characters of the SHA-256 of the message id (`message_file_key()` in `match_and_upload.py`). `att_<message_id>.pdf` also works when the id is filename-safe |
+| `receipts/` | `match_and_upload.py` | Rendered PDFs. Save a real PDF attachment as `att_key_<key>.pdf`, where the key is the first 16 hex characters of the SHA-256 of the message id (`message_file_key()` in `match_and_upload.py`). `att_id_<message_id>.pdf` also works when the id is filename-safe |
 | `state.json` | `match_and_upload.py` | Per-transaction status and used message ids |
 
 ## Merchant aliases

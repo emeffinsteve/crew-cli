@@ -53,9 +53,11 @@ def main() -> int:
     all_txns = filter_transactions(txns, args.since, args.until, args.account_name)
     if len(txns) >= args.limit:
         oldest = min(((t.get("occurredAt") or "")[:10] for t in txns if t.get("occurredAt")), default="")
-        if oldest and oldest > args.since:
-            print(f"WARNING: crew returned the --limit of {args.limit} transactions and the oldest is {oldest}, "
-                  f"after --since {args.since}. The window may be incomplete; rerun with a higher --limit.")
+        if oldest and oldest >= args.since:
+            print(f"ERROR: crew returned the --limit of {args.limit} transactions and the oldest is {oldest}, "
+                  f"not before --since {args.since}. The window may be incomplete; rerun with a higher --limit.",
+                  file=sys.stderr)
+            return 3
 
     purchases = [t for t in all_txns if is_purchase(t)]
     non_purchases = [t for t in all_txns if not is_purchase(t)]

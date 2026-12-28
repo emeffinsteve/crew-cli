@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import glob
 import hashlib
+import html
 import json
 import os
 import re
@@ -38,7 +39,7 @@ MAX_PDF_BYTES = 10_000_000
 EXCLUDE_SUBJ_RE = re.compile(
     r"(upcoming scheduled payment|payment reminder|upcoming payment|autopay reminder|"
     r"scheduled for|will be charged|bill is ready|statement is ready|is almost due|"
-    r"payment due|statement is available|hello, money|review your|rate your|survey|feedback|out for delivery|has shipped|"
+    r"payment due|statement is available|\bstatements?\b|hello, money|review your|rate your|survey|feedback|out for delivery|has shipped|"
     r"tracking|package is arriving|deals for you|unsubscribe|refund|return confirmation|"
     r"canceled|cancelled)",
     re.IGNORECASE,
@@ -79,11 +80,20 @@ def parse_dt(s: str) -> datetime:
     return datetime.strptime(s[:10], "%Y-%m-%d")
 
 
+BLOCK_TAG_RE = re.compile(
+    r"</?(?:address|article|aside|blockquote|br|caption|center|dd|div|dl|dt|fieldset|figcaption|figure|"
+    r"footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>",
+    re.IGNORECASE,
+)
+
+
 def strip_html(h: str) -> str:
     txt = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", h, flags=re.DOTALL | re.IGNORECASE)
-    # Drop tags without adding spaces so amounts split across tags stay intact.
+    # Block and table-cell boundaries become spaces so neighboring cells do not merge.
+    txt = BLOCK_TAG_RE.sub(" ", txt)
+    # Inline formatting tags are dropped without spaces so amounts split across them stay intact.
     txt = re.sub(r"<[^>]+>", "", txt)
-    txt = re.sub(r"&nbsp;|&#160;", " ", txt)
+    txt = html.unescape(txt).replace(" ", " ")
     txt = re.sub(r"\s+", " ", txt)
     return txt
 
@@ -202,6 +212,65 @@ def record_existing_receipts(purchases: list[dict], state: dict) -> None:
             }
 
 
+def pair_scores(pending: list[dict], msgs: list[dict], used_msgs: set[str],
+                aliases: dict[str, list[str]], long_ship: set[str]) -> dict[tuple[str, str], int]:
+    scores: dict[tuple[str, str], int] = {}
+    for p in pending:
+        for score, _, m in score_candidates(p, msgs, used_msgs, aliases, long_ship):
+            scores[(p["id"], m["message_id"])] = score
+    return scores
+
+
+def improve_by_score(txn_owner_map: dict[str, str], options: dict[str, list[dict]],
+                     scores: dict[tuple[str, str], int]) -> None:
+    """Local search on a maximum matching: swap or move assignments while total score rises.
+
+    txn_owner_map maps message id -> transaction id and is updated in place.
+    """
+    txn_msg = {tid: mid for mid, tid in txn_owner_map.items()}
+    improved = True
+    rounds = 0
+    while improved and rounds < 50:
+        improved = False
+        rounds += 1
+        for tid, cands in options.items():
+            cur_mid = txn_msg.get(tid)
+            cur_score = scores.get((tid, cur_mid), 0) if cur_mid else 0
+            for m in cands:
+                mid = m["message_id"]
+                if mid == cur_mid:
+                    continue
+                new_score = scores[(tid, mid)]
+                owner = txn_owner_map.get(mid)
+                if owner is None:
+                    if cur_mid is None and new_score > 0:
+                        txn_owner_map[mid] = tid
+                        txn_msg[tid] = mid
+                        improved = True
+                        break
+                    if cur_mid is not None and new_score > cur_score:
+                        del txn_owner_map[cur_mid]
+                        txn_owner_map[mid] = tid
+                        txn_msg[tid] = mid
+                        improved = True
+                        break
+                    continue
+                if cur_mid is None:
+                    continue
+                # Swap: tid takes mid from owner, owner takes tid's current message.
+                owner_now = scores.get((owner, mid), 0)
+                owner_swap = scores.get((owner, cur_mid))
+                if owner_swap is None:
+                    continue
+                if new_score + owner_swap > cur_score + owner_now:
+                    txn_owner_map[mid] = tid
+                    txn_owner_map[cur_mid] = owner
+                    txn_msg[tid] = mid
+                    txn_msg[owner] = cur_mid
+                    improved = True
+                    break
+
+
 def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
                  aliases: dict[str, list[str]], long_ship: set[str]) -> list[tuple[dict, dict]]:
     """One-to-one matching: each message is used for at most one transaction, across runs.
@@ -239,8 +308,15 @@ def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
                 return True
         return False
 
+    best_score = {}
     for p in pending:
+        scored = score_candidates(p, msgs, used_msgs, aliases, long_ship)
+        best_score[p["id"]] = scored[0][0] if scored else 0
+    order = sorted(pending, key=lambda p: (-best_score[p["id"]], p["date"], p["id"]))
+    for p in order:
         assign(p["id"], set())
+
+    improve_by_score(txn_owner_map=msg_owner, options=options, scores=pair_scores(pending, msgs, used_msgs, aliases, long_ship))
 
     by_id = {m["message_id"]: m for m in msgs}
     txn_msg = {tid: mid for mid, tid in msg_owner.items()}
@@ -255,12 +331,13 @@ def message_file_key(message_id: str) -> str:
 def find_saved_attachment(receipts_dir: str, message_id: str) -> str | None:
     """A real PDF attachment saved earlier for this message.
 
-    Looked up as receipts/att_<key>.pdf where key is message_file_key(message_id),
-    falling back to receipts/att_<message_id>.pdf when the raw id is filename-safe.
+    Looked up as receipts/att_key_<key>.pdf where key is message_file_key(message_id),
+    falling back to receipts/att_id_<message_id>.pdf when the raw id is filename-safe.
+    The distinct prefixes keep one message's key from colliding with another's raw id.
     """
-    names = [f"att_{message_file_key(message_id)}.pdf"]
+    names = [f"att_key_{message_file_key(message_id)}.pdf"]
     if re.fullmatch(r"[A-Za-z0-9._-]+", message_id) and message_id not in (".", ".."):
-        names.append(f"att_{message_id}.pdf")
+        names.append(f"att_id_{message_id}.pdf")
     for name in names:
         path = os.path.join(receipts_dir, name)
         if os.path.isfile(path) and os.path.getsize(path) > 0:

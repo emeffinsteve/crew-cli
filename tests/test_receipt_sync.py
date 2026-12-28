@@ -400,7 +400,7 @@ class ReviewRegressionTests(unittest.TestCase):
         _, tids, _ = find_candidates.find_candidates([purchase(typ="ACH")], threads, ALIASES)
         self.assertEqual(tids, {"t6"})
 
-    def test_single_receipt_goes_to_one_of_two_candidates(self):
+    def test_single_receipt_goes_to_best_scoring_transaction(self):
         # One receipt dated 2026-01-15. txn-late posted 2026-01-18 (3 days later),
         # txn-same posted 2026-01-15. The same-day transaction should win even
         # though it comes second in the input.
@@ -408,9 +408,9 @@ class ReviewRegressionTests(unittest.TestCase):
         purchases = [purchase("txn-late", date="2026-01-18"), purchase("txn-same", date="2026-01-15")]
         state = {"transactions": {}, "used_messages": {}}
         matches = mu.plan_matches(purchases, msgs, state, ALIASES, set())
-        self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0][1]["message_id"], "m1")
-        self.assertIn(matches[0][0]["id"], {"txn-late", "txn-same"})
+        self.assertEqual([(p["id"], m["message_id"]) for p, m in matches], [("txn-same", "m1")])
+        rev = mu.plan_matches(list(reversed(purchases)), msgs, {"transactions": {}, "used_messages": {}}, ALIASES, set())
+        self.assertEqual([(p["id"], m["message_id"]) for p, m in rev], [("txn-same", "m1")])
 
     def test_maximum_matching_does_not_strand_a_purchase(self):
         # Receipts dated Jan 10 and Jan 15; purchases dated Jan 15 and Jan 20.
@@ -465,11 +465,11 @@ class ReviewRegressionTests(unittest.TestCase):
         rdir = os.path.join(self.dir, "receipts")
         os.makedirs(rdir)
         self.assertIsNone(mu.find_saved_attachment(rdir, "m1"))
-        with open(os.path.join(rdir, "att_m1.pdf"), "wb") as f:
+        with open(os.path.join(rdir, "att_id_m1.pdf"), "wb") as f:
             f.write(b"%PDF-1.4")
-        self.assertEqual(mu.find_saved_attachment(rdir, "m1"), os.path.join(rdir, "att_m1.pdf"))
+        self.assertEqual(mu.find_saved_attachment(rdir, "m1"), os.path.join(rdir, "att_id_m1.pdf"))
         weird = "a/b"
-        with open(os.path.join(rdir, "att_" + mu.message_file_key(weird) + ".pdf"), "wb") as f:
+        with open(os.path.join(rdir, "att_key_" + mu.message_file_key(weird) + ".pdf"), "wb") as f:
             f.write(b"%PDF-1.4")
         self.assertIsNotNone(mu.find_saved_attachment(rdir, weird))
         self.assertIsNone(mu.find_saved_attachment(rdir, "a_b"))
@@ -505,6 +505,31 @@ class ReviewRegressionTests(unittest.TestCase):
         cmd = run.call_args[0][0]
         self.assertIn("--disable-javascript", cmd)
         self.assertNotIn("--no-sandbox", cmd)
+    def test_table_cells_do_not_merge_into_amounts(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", html="<table><tr><td>1</td><td>12.34</td></tr></table>")]}})
+        self.assertIsNone(mu.find_best_match(purchase(amount=112.34), msgs, set(), ALIASES))
+        self.assertIsNotNone(mu.find_best_match(purchase(amount=12.34), msgs, set(), ALIASES))
+
+    def test_html_entity_comma_is_decoded(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", html="<p>$1&#44;<span>234.50</span></p>")]}})
+        self.assertIsNone(mu.find_best_match(purchase(amount=234.50), msgs, set(), ALIASES))
+        self.assertIsNotNone(mu.find_best_match(purchase(amount=1234.50), msgs, set(), ALIASES))
+
+    def test_statement_subjects_excluded(self):
+        for subj in ("Your monthly statement", "January statement", "Statements are ready"):
+            with self.subTest(subject=subj):
+                msgs = self.load({"t1": {"messages": [message("m-" + subj[:5], "2026-01-15", subj, body="$12.34")]}})
+                self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+
+    def test_attachment_prefixes_do_not_overlap(self):
+        rdir = os.path.join(self.dir, "receipts")
+        os.makedirs(rdir)
+        other_key = mu.message_file_key("some-other-message")
+        with open(os.path.join(rdir, "att_key_" + other_key + ".pdf"), "wb") as f:
+            f.write(b"%PDF-1.4")
+        # A raw id that equals another message's key must not pick up that file.
+        self.assertIsNone(mu.find_saved_attachment(rdir, other_key))
+
 
 class SanitizeTests(unittest.TestCase):
     def test_active_content_removed(self):

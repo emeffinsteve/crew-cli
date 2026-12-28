@@ -60,7 +60,7 @@ def card_on_reserve(card: dict, pockets: dict[str, dict], reserve_names: set[str
     return name.strip().lower() in reserve_names
 
 
-def audit(bills, cards, pockets_doc, txns, *, stale_days=60, today=None, reserve_names=("autopilot reserve",)):
+def audit(bills, cards, pockets_doc, txns, *, stale_days=60, today=None, reserve_names=("bill reserve",)):
     today = today or date.today()
     since = days_ago(stale_days, today)
     pockets = pocket_index(pockets_doc)
@@ -143,7 +143,7 @@ def audit(bills, cards, pockets_doc, txns, *, stale_days=60, today=None, reserve
             if d > last_charge.get(cid, ""):
                 last_charge[cid] = d
     for c in cards:
-        if not card_virtual(c) or not card_active(c):
+        if not card_virtual(c) or not card_active(c) or not c.get("id"):
             continue
         last = last_charge.get(c.get("id"))
         if last and last >= since:
@@ -216,7 +216,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Audit Crew bills and virtual cards (read-only).")
     ap.add_argument("--stale-days", type=int, default=60, help="Days without a charge before a virtual card is stale (default 60)")
     ap.add_argument("--reserve-pocket", action="append", default=None,
-                    help="Bill reserve pocket name, used when pocket types are unavailable (repeatable; default 'Autopilot Reserve')")
+                    help="Bill reserve pocket name, used when pocket types are unavailable (repeatable; default 'Bill Reserve')")
     ap.add_argument("--limit", type=int, default=3000, help="Max transactions to fetch for card activity (default 3000)")
     ap.add_argument("--no-probe-rules", action="store_true",
                     help="Do not read missing match rules with a dry-run 'crew bills update'")
@@ -241,7 +241,7 @@ def main(argv=None) -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     report = audit(bills, cards, pockets, txns, stale_days=args.stale_days,
-                   reserve_names=tuple(args.reserve_pocket or ["autopilot reserve"]))
+                   reserve_names=tuple(args.reserve_pocket or ["bill reserve"]))
     if args.json:
         print(json.dumps(report, indent=2))
     else:

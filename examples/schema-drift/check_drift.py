@@ -270,7 +270,7 @@ def diff_snapshots(base: dict, live: dict) -> dict:
             if live[key][n]["deprecated"] and not base[key][n]["deprecated"]:
                 changes["newly_deprecated"].append(f"{key[:-1]} {n}")
             bsig, lsig = operation_signature(base[key][n]), operation_signature(live[key][n])
-            if bsig != lsig and (bsig[0] or lsig[0]) :
+            if bsig != lsig:
                 changes["operations_changed"].append({"operation": f"{key[:-1]} {n}",
                                                       "from": describe_signature(bsig),
                                                       "to": describe_signature(lsig)})
@@ -543,6 +543,10 @@ def print_report(report: dict) -> None:
                 print(f"\n{label}: {len(d[key])}")
                 for item in d[key]:
                     print(f"  - {item}")
+        if d.get("operations_changed"):
+            print(f"\nOperation arguments or return types changed: {len(d['operations_changed'])}")
+            for c in d["operations_changed"]:
+                print(f"  - {c['operation']}: {c['from']} -> {c['to']}")
         if d["fields_changed"]:
             print(f"\nField types changed: {len(d['fields_changed'])}")
             for c in d["fields_changed"]:

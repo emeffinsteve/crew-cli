@@ -47,6 +47,6 @@ them; otherwise those bills show as `rule_unknown`.
 
 A pocket counts as the bill reserve when its type is `BILL_RESERVE`. If
 pocket types are not available, the pocket name is compared with
-`--reserve-pocket` (default `Autopilot Reserve`).
+`--reserve-pocket` (default `Bill Reserve`).
 
 This script never writes to Crew.

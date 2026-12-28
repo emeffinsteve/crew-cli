@@ -13,10 +13,12 @@ when --yes is passed, and only for unambiguous one-to-one matches.
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import os
 import subprocess
 import sys
+from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (
@@ -24,7 +26,6 @@ from common import (
     add_crew_bin_arg,
     amount_fits,
     bill_active,
-    bill_due_dates,
     bill_rule,
     date_distance,
     days_ago,
@@ -33,6 +34,7 @@ from common import (
     load_bills,
     load_transactions,
     money,
+    monthly_bill,
     name_similarity,
     parse_day,
     phrase_in,
@@ -71,9 +73,10 @@ def link_status(txn: dict, crew_bin: str | None) -> str:
         return "unknown"
     data = run_crew_json(crew_bin, ["transactions", "show", txn["id"]], timeout=60)
     detail = data.get("transaction", data) if isinstance(data, dict) else {}
-    if isinstance(detail, dict):
-        txn["bill"] = detail.get("bill")
-        txn["isMarkedAsBill"] = detail.get("isMarkedAsBill")
+    if not isinstance(detail, dict) or not ("bill" in detail or "isMarkedAsBill" in detail):
+        return "unknown"
+    txn["bill"] = detail.get("bill")
+    txn["isMarkedAsBill"] = detail.get("isMarkedAsBill")
     return "linked" if txn_bill(txn) or txn.get("isMarkedAsBill") else "unlinked"
 
 
@@ -87,18 +90,33 @@ def merchant_score(bill: dict, txn: dict) -> tuple[float, str]:
 
 
 def occurrence_date(bill: dict, txn_day: str) -> str | None:
-    """Pick the known bill date (overdue, next due, last paid, anchor) closest
-    to the debit. Returns None when the bill has no dates."""
+    """Pick the occurrence a debit most likely pays.
+
+    Candidates are the bill's overdue date and next due date. For a monthly
+    bill, the due day in the debit's own month (and the months on either side)
+    is also a candidate, because next_due can be a month after the occurrence
+    the debit pays. Paid and anchor dates are never used. Returns the
+    candidate closest to the debit, or None.
+    """
     td = parse_day(txn_day)
-    best = None
-    for d in bill_due_dates(bill):
-        bd = parse_day(d)
-        if not bd or not td:
-            continue
-        dist = abs((td - bd).days)
-        if best is None or dist < best[0]:
-            best = (dist, d[:10])
-    return best[1] if best else None
+    if not td:
+        return None
+    cands = []
+    for k in ("overdue_date", "next_due"):
+        bd = parse_day(bill.get(k))
+        if bd:
+            cands.append(bd)
+    if cands and monthly_bill(bill):
+        due_day = cands[0].day
+        for shift in (-1, 0, 1):
+            m = td.month + shift
+            y = td.year + (m - 1) // 12
+            m = (m - 1) % 12 + 1
+            last = calendar.monthrange(y, m)[1]
+            cands.append(date(y, m, min(due_day, last)))
+    if not cands:
+        return None
+    return min(cands, key=lambda d: (abs((td - d).days), d)).isoformat()
 
 
 def score_pair(bill, txn, *, min_similarity, tolerance_pct, tolerance_abs, date_window):

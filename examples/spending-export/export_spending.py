@@ -103,7 +103,7 @@ def cash_check(pockets_doc: dict, account_name="Checking") -> dict:
         if (a.get("name") or "") == account_name and not a.get("external"):
             acct = a
             break
-    if acct is not None and acct.get("id"):
+    if acct is not None and acct.get("id") and any(p.get("account_id") == acct["id"] for p in pockets):
         mine = [p for p in pockets if p.get("account_id") == acct["id"]]
     elif acct is not None:
         mine = [p for p in pockets if (p.get("account") or "") == (acct.get("name") or "")]

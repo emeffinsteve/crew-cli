@@ -48,7 +48,7 @@ def bill(bid, name, amount=4500, card=None, rule=None, **kw):
     return b
 
 
-def card(cid, name="Example Card", pocket="Autopilot Reserve", pocket_id="p-reserve",
+def card(cid, name="Example Card", pocket="Bill Reserve", pocket_id="p-reserve",
          status="ACTIVATED", frozen="UNFROZEN", form="virtual", bills=None):
     return {"id": cid, "name": name, "last_four": "0000", "status": status, "frozen_status": frozen,
             "form_factor": form, "pocket": pocket, "pocket_id": pocket_id, "bills": bills or []}
@@ -59,7 +59,7 @@ POCKETS = {
     "pockets": [
         {"id": "p-main", "name": "Checking", "type": "SAVINGS", "balance": -5000, "primary": True,
          "account_id": "a-checking", "account": "Checking"},
-        {"id": "p-reserve", "name": "Autopilot Reserve", "type": "BILL_RESERVE", "balance": 9000,
+        {"id": "p-reserve", "name": "Bill Reserve", "type": "BILL_RESERVE", "balance": 9000,
          "primary": False, "account_id": "a-checking", "account": "Checking"},
         {"id": "p-spending", "name": "Spending", "type": "SAVINGS", "balance": 6000, "primary": False,
          "account_id": "a-checking", "account": "Checking"},

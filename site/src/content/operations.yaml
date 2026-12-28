@@ -1048,3 +1048,34 @@ UpdateVirtualDebitCard:
   example:
     cli: |
       crew cards update 4242 --pocket Spending
+
+UploadCashTransactionReceipt:
+  summary: Attaches a receipt to a cash transaction. crew transactions upload-receipt sends it as multipart/form-data, dry run first. This is a reverse-engineered web-app mutation and is not in Crew's published docs. The upload has been verified live.
+  arguments:
+    - name: input.cashTransactionId
+      type: ID!
+      required: "Yes"
+      description: The cash transaction id from crew transactions list.
+      evidence: tested
+    - name: input.receiptImage
+      type: ""
+      required: "Yes"
+      description: The receipt file. The CLI accepts JPEG, PNG, or PDF, detected from the file contents.
+      evidence: tested
+  example:
+    cli: |
+      crew transactions upload-receipt <txn-id> receipt.pdf
+      crew transactions upload-receipt <txn-id> receipt.png --yes
+
+DeleteCashTransactionReceipt:
+  summary: Removes the receipt from a cash transaction. crew transactions delete-receipt sends it, dry run first. This is a reverse-engineered web-app mutation and is not in Crew's published docs.
+  arguments:
+    - name: input.cashTransactionId
+      type: ID!
+      required: "Yes"
+      description: The cash transaction id from crew transactions list.
+      evidence: captured
+  example:
+    cli: |
+      crew transactions delete-receipt <txn-id>
+      crew transactions delete-receipt <txn-id> --yes

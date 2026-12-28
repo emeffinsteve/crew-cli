@@ -20,8 +20,15 @@ EXAMPLES = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__
 
 
 def load(folder, filename):
+    """Load one example script with that folder's own common.py.
+
+    Each example folder ships a module named common. Drop any cached common
+    while the script imports, then put the previous one back so other test
+    modules (receipt-sync) still see the common they imported.
+    """
     path = os.path.join(EXAMPLES, folder, filename)
     sys.path.insert(0, os.path.join(EXAMPLES, folder))
+    previous = sys.modules.pop("common", None)
     try:
         spec = importlib.util.spec_from_file_location(f"{folder.replace('-', '_')}_{filename[:-3]}", path)
         mod = importlib.util.module_from_spec(spec)
@@ -29,6 +36,9 @@ def load(folder, filename):
         return mod
     finally:
         sys.path.pop(0)
+        sys.modules.pop("common", None)
+        if previous is not None:
+            sys.modules["common"] = previous
 
 
 audit = load("bill-card-audit", "audit.py")

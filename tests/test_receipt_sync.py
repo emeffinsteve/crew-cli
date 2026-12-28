@@ -1,0 +1,369 @@
+"""Receipt-sync example scripts: matching, exclusions, dedupe, and idempotent state.
+
+All data here is synthetic (Example Store, 12.34, 2026-01-15).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+SYNC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "receipt-sync")
+sys.path.insert(0, os.path.abspath(SYNC_DIR))
+
+import common
+import fetch_crew_txns
+import find_candidates
+import match_and_upload as mu
+import summarize_purchases
+
+
+def purchase(pid="txn-1", date="2026-01-15", amount=12.34, title="Example Store", typ="CARD", has_receipt=False):
+    return {"id": pid, "date": date, "amount": amount, "title": title, "type": typ, "has_receipt": has_receipt}
+
+
+def thread_file(tmpdir, name, threads):
+    path = os.path.join(tmpdir, name)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(threads, f)
+    return path
+
+
+def message(mid, sent_at, subject, frm="Example Store <receipts@example.com>", body="", html="", attachments=None):
+    return {
+        "message_id": mid,
+        "sent_at": sent_at,
+        "subject": subject,
+        "from": frm,
+        "to": ["buyer@example.com"],
+        "body": body,
+        "raw_html": html,
+        "attachments": attachments or [],
+    }
+
+
+ALIASES = {"example store": ["example store", "examplestore"]}
+
+
+class AmountTests(unittest.TestCase):
+    def test_exact_amount(self):
+        self.assertTrue(mu.amount_matches(12.34, "Total: $12.34"))
+        self.assertTrue(mu.amount_matches(12.34, "charged USD 12.34 today"))
+        self.assertTrue(mu.amount_matches(12.34, "amount 12.34."))
+
+    def test_partial_or_other_amounts_do_not_match(self):
+        self.assertFalse(mu.amount_matches(12.34, "Total: $112.34"))
+        self.assertFalse(mu.amount_matches(12.34, "Total: $12.345"))
+        self.assertFalse(mu.amount_matches(12.34, "Total: $12.35"))
+        self.assertFalse(mu.amount_matches(2.34, "Total: $12.34"))
+
+    def test_comma_amounts(self):
+        self.assertTrue(mu.amount_matches(1234.50, "Total $1,234.50"))
+        self.assertTrue(mu.amount_matches(1234.50, "Total $1234.50"))
+
+
+class MatchTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def load(self, threads):
+        return mu.load_fetched_messages([thread_file(self.dir, "fetched_threads_a.json", threads)])
+
+    def test_merchant_amount_date_match(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-14T10:00:00Z", "Your receipt", body="Total $12.34")]}})
+        m = mu.find_best_match(purchase(), msgs, set(), ALIASES)
+        self.assertIsNotNone(m)
+        self.assertEqual(m["message_id"], "m1")
+
+    def test_amount_in_html_body_matches(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Order confirmation", html="<p>Total <b>$12.34</b></p>")]}})
+        self.assertIsNotNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+
+    def test_wrong_merchant_does_not_match(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", frm="Other Shop <hi@example.org>", body="$12.34")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+
+    def test_wrong_amount_does_not_match(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$99.99")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+
+    def test_outside_date_window_does_not_match(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-01", "Your receipt", body="$12.34")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+        late = self.load({"t2": {"messages": [message("m2", "2026-01-25", "Your receipt", body="$12.34")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), late, set(), ALIASES))
+
+    def test_long_ship_window_from_aliases(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-07", "Your receipt", body="$12.34")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES, set()))
+        self.assertIsNotNone(mu.find_best_match(purchase(), msgs, set(), ALIASES, {"example store"}))
+
+    def test_statement_and_reminder_subjects_excluded(self):
+        for subj in (
+            "Your statement is ready",
+            "Payment reminder: $12.34",
+            "Upcoming payment of $12.34",
+            "Your package has shipped",
+            "Refund confirmation $12.34",
+            "Your order was cancelled",
+        ):
+            with self.subTest(subject=subj):
+                msgs = self.load({"t1": {"messages": [message("m-" + subj[:6], "2026-01-15", subj, body="$12.34")]}})
+                self.assertIsNone(mu.find_best_match(purchase(), msgs, set(), ALIASES))
+
+    def test_prefers_receipt_subject_over_plain(self):
+        msgs = self.load({"t1": {"messages": [
+            message("plain", "2026-01-15", "Example Store update", body="$12.34"),
+            message("receipt", "2026-01-15", "Your receipt from Example Store", body="$12.34"),
+        ]}})
+        self.assertEqual(mu.find_best_match(purchase(), msgs, set(), ALIASES)["message_id"], "receipt")
+
+    def test_used_message_is_skipped(self):
+        msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$12.34")]}})
+        self.assertIsNone(mu.find_best_match(purchase(), msgs, {"m1"}, ALIASES))
+
+    def test_duplicate_messages_across_files_loaded_once(self):
+        a = thread_file(self.dir, "fetched_threads_a.json", {"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$12.34")]}})
+        b = thread_file(self.dir, "fetched_threads_b.json", {"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", body="$12.34")]}})
+        self.assertEqual(len(mu.load_fetched_messages([a, b])), 1)
+
+
+class OneToOneTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_one_message_matches_only_one_transaction(self):
+        path = thread_file(self.dir, "fetched_threads_a.json", {"t1": {"messages": [
+            message("m1", "2026-01-15", "Your receipt", body="$12.34"),
+        ]}})
+        msgs = mu.load_fetched_messages([path])
+        purchases = [purchase("txn-1"), purchase("txn-2", date="2026-01-16")]
+        state = {"transactions": {}, "used_messages": {}}
+        matches = mu.plan_matches(purchases, msgs, state, ALIASES, set())
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0][0]["id"], "txn-1")
+
+    def test_message_used_in_earlier_run_is_not_reused(self):
+        path = thread_file(self.dir, "fetched_threads_a.json", {"t1": {"messages": [
+            message("m1", "2026-01-15", "Your receipt", body="$12.34"),
+        ]}})
+        msgs = mu.load_fetched_messages([path])
+        state = {"transactions": {"txn-1": {"status": "uploaded"}}, "used_messages": {"m1": "txn-1"}}
+        matches = mu.plan_matches([purchase("txn-2")], msgs, state, ALIASES, set())
+        self.assertEqual(matches, [])
+
+    def test_done_and_existing_receipts_are_skipped(self):
+        path = thread_file(self.dir, "fetched_threads_a.json", {"t1": {"messages": [
+            message("m1", "2026-01-15", "Your receipt", body="$12.34"),
+            message("m2", "2026-01-15", "Your receipt", body="$12.34"),
+            message("m3", "2026-01-15", "Your receipt", body="$12.34"),
+        ]}})
+        msgs = mu.load_fetched_messages([path])
+        state = {"transactions": {"txn-1": {"status": "already_had_receipt"}}, "used_messages": {}}
+        purchases = [purchase("txn-1"), purchase("txn-2", has_receipt=True), purchase("txn-3")]
+        matches = mu.plan_matches(purchases, msgs, state, ALIASES, set())
+        self.assertEqual([p["id"] for p, _ in matches], ["txn-3"])
+
+
+class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.state_path = os.path.join(self.dir, "state.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_missing_state_is_empty(self):
+        self.assertEqual(mu.load_state(self.state_path), {"transactions": {}, "used_messages": {}})
+
+    def test_roundtrip(self):
+        st = {"transactions": {"txn-1": {"status": "uploaded"}}, "used_messages": {"m1": "txn-1"}}
+        mu.save_state(self.state_path, st)
+        self.assertEqual(mu.load_state(self.state_path), st)
+        self.assertFalse(os.path.exists(self.state_path + ".tmp"))
+
+    def test_existing_receipts_recorded_once(self):
+        st = {"transactions": {}, "used_messages": {}}
+        mu.record_existing_receipts([purchase("txn-1", has_receipt=True)], st)
+        self.assertEqual(st["transactions"]["txn-1"]["status"], "already_had_receipt")
+        st["transactions"]["txn-1"]["status"] = "uploaded"
+        mu.record_existing_receipts([purchase("txn-1", has_receipt=True)], st)
+        self.assertEqual(st["transactions"]["txn-1"]["status"], "uploaded")
+
+    def _run_main(self, extra_args, upload_ok=True):
+        with open(os.path.join(self.dir, "purchases.json"), "w", encoding="utf-8") as f:
+            json.dump({"purchases": [purchase("txn-1"), purchase("txn-2", amount=55.00, title="Other Shop")]}, f)
+        thread_file(self.dir, "fetched_threads_a.json", {"t1": {"messages": [
+            message("m1", "2026-01-15", "Your receipt", body="$12.34"),
+        ]}})
+        calls = []
+
+        def fake_upload(crew_bin, txn_id, path):
+            calls.append((txn_id, path))
+            if not upload_ok:
+                raise RuntimeError("upload failed")
+
+        def fake_render(meta, out_pdf, chrome_bin=None):
+            with open(out_pdf, "wb") as f:
+                f.write(b"%PDF-1.4 test")
+            return os.path.getsize(out_pdf)
+
+        argv = ["match_and_upload.py", "--data-dir", self.dir, "--aliases", self._alias_file()] + extra_args
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(mu, "upload_receipt", side_effect=fake_upload),
+            mock.patch.object(mu, "render_to_pdf", side_effect=fake_render),
+        ):
+            rc = mu.main()
+        return rc, calls
+
+    def _alias_file(self):
+        path = os.path.join(self.dir, "aliases.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"aliases": ALIASES}, f)
+        return path
+
+    def test_dry_run_uploads_nothing_and_writes_no_state(self):
+        rc, calls = self._run_main([])
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_upload_then_rerun_is_idempotent(self):
+        rc, calls = self._run_main(["--yes"])
+        self.assertEqual(rc, 0)
+        self.assertEqual([c[0] for c in calls], ["txn-1"])
+        st = mu.load_state(self.state_path)
+        self.assertEqual(st["transactions"]["txn-1"]["status"], "uploaded")
+        self.assertEqual(st["used_messages"], {"m1": "txn-1"})
+
+        rc, calls = self._run_main(["--yes"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        st = mu.load_state(self.state_path)
+        self.assertEqual(st["used_messages"], {"m1": "txn-1"})
+
+    def test_failed_upload_is_not_recorded(self):
+        rc, calls = self._run_main(["--yes"], upload_ok=False)
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(calls), 1)
+        st = mu.load_state(self.state_path)
+        self.assertNotIn("txn-1", st["transactions"])
+        self.assertEqual(st["used_messages"], {})
+
+    def test_finalize_missing_marks_unmatched(self):
+        rc, _ = self._run_main(["--finalize-missing"])
+        self.assertEqual(rc, 0)
+        st = mu.load_state(self.state_path)
+        self.assertEqual(st["transactions"]["txn-2"]["status"], "no_receipt_found")
+
+    def test_finalize_after_upload_keeps_uploaded(self):
+        self._run_main(["--yes"])
+        rc, _ = self._run_main(["--finalize-missing"])
+        self.assertEqual(rc, 0)
+        st = mu.load_state(self.state_path)
+        self.assertEqual(st["transactions"]["txn-1"]["status"], "uploaded")
+        self.assertEqual(st["transactions"]["txn-2"]["status"], "no_receipt_found")
+
+
+class AliasTests(unittest.TestCase):
+    def test_defaults_are_generic_brands_only(self):
+        self.assertEqual(set(common.DEFAULT_ALIASES) - {
+            "amazon", "amazon prime", "prime video", "walmart", "apple", "apple wallet", "uber", "target",
+        }, set())
+
+    def test_user_aliases_merge(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "aliases.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"aliases": {"Example Store": ["Example Store", "examplestore"]},
+                           "long_ship_merchants": ["Example Store"]}, f)
+            aliases, long_ship = common.load_aliases(path)
+        self.assertEqual(aliases["example store"], ["example store", "examplestore"])
+        self.assertIn("amazon", aliases)
+        self.assertIn("example store", long_ship)
+
+    def test_plain_alias_object(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "aliases.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"example store": "examplestore"}, f)
+            aliases, _ = common.load_aliases(path)
+        self.assertEqual(aliases["example store"], ["examplestore"])
+
+    def test_fallback_to_first_word(self):
+        self.assertEqual(common.keywords_for("Example Store", {}), ["example"])
+        self.assertEqual(common.keywords_for("", {}), [])
+
+    def test_example_alias_file_parses(self):
+        aliases, long_ship = common.load_aliases(os.path.join(SYNC_DIR, "aliases.example.json"))
+        self.assertIn("example store", aliases)
+        self.assertIn("example store", long_ship)
+
+
+class DataDirTests(unittest.TestCase):
+    def test_env_and_default(self):
+        with mock.patch.dict(os.environ, {"CREW_RECEIPT_SYNC_DIR": "custom-dir"}):
+            self.assertEqual(common.default_data_dir(), "custom-dir")
+        env = dict(os.environ)
+        env.pop("CREW_RECEIPT_SYNC_DIR", None)
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(common.default_data_dir(), os.path.join(os.getcwd(), "receipt-sync-data"))
+
+    def test_crew_bin_override_and_fallback(self):
+        self.assertEqual(common.resolve_crew_bin("/opt/tools/crew"), "/opt/tools/crew")
+        with mock.patch.object(common.shutil, "which", return_value=None):
+            self.assertEqual(common.resolve_crew_bin(None), "crew")
+
+
+class PurchaseFilterTests(unittest.TestCase):
+    def test_only_external_debits(self):
+        txns = [
+            {"id": "a", "type": "CARD", "amount": -1234},
+            {"id": "b", "type": "CARD", "amount": 500},
+            {"id": "c", "type": "TRANSFER", "amount": -100},
+            {"id": "d", "type": "ACH", "amount": -2000},
+        ]
+        out = summarize_purchases.extract_purchases(txns)
+        self.assertEqual([p["id"] for p in out], ["a", "d"])
+        self.assertEqual(out[0]["amount"], 12.34)
+
+    def test_account_and_date_filter(self):
+        txns = [
+            {"id": "a", "occurredAt": "2026-01-15T12:00:00Z", "account": {"displayName": "Checking", "type": "SPEND"}},
+            {"id": "b", "occurredAt": "2026-01-15T12:00:00Z", "account": {"displayName": "Savings", "type": "SAVE"}},
+            {"id": "c", "occurredAt": "2025-12-01T12:00:00Z", "account": {"displayName": "Checking", "type": "SPEND"}},
+            {"id": "d", "occurredAt": "2026-01-15T12:00:00Z", "account": {"displayName": "Checking", "type": "SAVE"}},
+        ]
+        out = fetch_crew_txns.filter_transactions(txns, "2026-01-01", "2026-01-31", "Checking")
+        self.assertEqual([t["id"] for t in out], ["a"])
+
+
+class CandidateTests(unittest.TestCase):
+    def test_candidates_by_alias_and_date(self):
+        threads = [
+            {"thread_id": "t1", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+            {"thread_id": "t2", "subject": "Weekly ad", "snippet": "deals", "participants": ["Example Store"], "last_message_at": "2026-01-15"},
+            {"thread_id": "t3", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Other Shop"], "last_message_at": "2026-01-15"},
+            {"thread_id": "t4", "subject": "Your receipt", "snippet": "Total $12.34", "participants": ["Example Store"], "last_message_at": "2025-12-01"},
+        ]
+        cands, tids, hits = find_candidates.find_candidates([purchase(), purchase("txn-2", has_receipt=True)], threads, ALIASES)
+        self.assertEqual(list(cands), ["txn-1"])
+        self.assertEqual(tids, {"t1"})
+        self.assertEqual(hits, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

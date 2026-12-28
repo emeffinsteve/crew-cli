@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Match fetched email threads to Crew purchases, render PDFs, and upload via the crew CLI.
+
+Dry run by default. Pass --yes to render and upload.
+
+Fetched thread files are JSON objects keyed by thread id, each value holding
+a "messages" list. Each message has message_id, sent_at, from, to (list),
+subject, body (plain text), raw_html, and attachments (list).
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import UTC, datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import (
+    add_aliases_arg,
+    add_crew_bin_arg,
+    add_data_dir_arg,
+    keywords_for,
+    load_aliases,
+    resolve_crew_bin,
+    resolve_data_dir,
+)
+from render_receipt import render_to_pdf
+
+MAX_PDF_BYTES = 10_000_000
+
+# Subjects that are reminders, statements, shipping notices, marketing, refunds
+# or cancellations, not proof that a charge happened.
+EXCLUDE_SUBJ_RE = re.compile(
+    r"(upcoming scheduled payment|payment reminder|upcoming payment|autopay reminder|"
+    r"scheduled for|will be charged|bill is ready|statement is ready|is almost due|"
+    r"payment due|statement is available|hello, money|review your|rate your|survey|feedback|out for delivery|has shipped|"
+    r"tracking|package is arriving|deals for you|unsubscribe|refund|return confirmation|"
+    r"canceled|cancelled)",
+    re.IGNORECASE,
+)
+
+GOOD_SUBJ_RE = re.compile(
+    r"(receipt|payment received|payment confirmation|you paid|order confirmation|"
+    r"thanks for your|thank you for your|invoice|your order|your trip|you purchased|"
+    r"payment processed|payment posted|payment complete|billing confirmation|"
+    r"subscription|your purchase|delivered|order #|order number)",
+    re.IGNORECASE,
+)
+
+STRONG_SUBJ_RE = re.compile(r"(receipt|payment received|payment confirmation|you paid|invoice|your trip)", re.IGNORECASE)
+
+DONE_STATUSES = ("already_had_receipt", "uploaded")
+
+
+def load_state(state_path: str) -> dict:
+    if os.path.exists(state_path):
+        with open(state_path, encoding="utf-8") as f:
+            st = json.load(f)
+        st.setdefault("transactions", {})
+        st.setdefault("used_messages", {})
+        return st
+    return {"transactions": {}, "used_messages": {}}
+
+
+def save_state(state_path: str, st: dict) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
+    tmp = state_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, indent=2, sort_keys=True)
+    os.replace(tmp, state_path)
+
+
+def parse_dt(s: str) -> datetime:
+    return datetime.strptime(s[:10], "%Y-%m-%d")
+
+
+def strip_html(h: str) -> str:
+    txt = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", h, flags=re.DOTALL | re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = re.sub(r"&nbsp;|&#160;", " ", txt)
+    txt = re.sub(r"\s+", " ", txt)
+    return txt
+
+
+def amount_matches(amount: float, text: str) -> bool:
+    s = f"{amount:.2f}"
+    pats = [re.escape(s)]
+    if amount >= 1000:
+        pats.append(re.escape(f"{amount:,.2f}"))
+    pat = r"(?<![\d.])(?:\$|USD\s*)?(?:" + "|".join(pats) + r")(?!\d)"
+    return bool(re.search(pat, text))
+
+
+def load_fetched_messages(thread_files: list[str]) -> list[dict]:
+    msgs = []
+    seen: set[str] = set()
+    for fp in thread_files:
+        with open(fp, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("threads"), dict):
+            data = data["threads"]
+        for tid, th in data.items():
+            if not isinstance(th, dict) or th.get("error"):
+                continue
+            for m in th.get("messages") or []:
+                mid = m.get("message_id")
+                if not mid or mid in seen:
+                    continue
+                seen.add(mid)
+                sent_at = m.get("sent_at") or th.get("last_message_at") or ""
+                if len(sent_at) < 10:
+                    continue
+                subj = m.get("subject") or th.get("subject") or ""
+                frm = m.get("from") or ""
+                body_text = m.get("body") or ""
+                body_html = m.get("raw_html") or ""
+                searchable = f"{frm} {subj} {body_text} {strip_html(body_html)}"
+                to = m.get("to") or []
+                msgs.append({
+                    "thread_id": tid,
+                    "message_id": mid,
+                    "sent_at": sent_at,
+                    "date": sent_at[:10],
+                    "dt": parse_dt(sent_at[:10]),
+                    "from": frm,
+                    "to": ", ".join(to) if isinstance(to, list) else str(to),
+                    "subject": subj,
+                    "body_text": body_text,
+                    "body_html": body_html,
+                    "attachments": m.get("attachments") or [],
+                    "searchable": searchable,
+                    "header_low": f"{frm} {subj}".lower(),
+                    "searchable_low": searchable.lower(),
+                })
+    return msgs
+
+
+def find_best_match(txn: dict, msgs: list[dict], used_msg_ids: set[str],
+                    aliases: dict[str, list[str]], long_ship: set[str] | None = None) -> dict | None:
+    """Best unused message that matches merchant (header), exact amount, and a tight date window."""
+    mname = (txn.get("title") or "").lower().strip()
+    kws = keywords_for(mname, aliases)
+    if not kws:
+        return None
+    tdt = parse_dt(txn["date"])
+    max_before = 10 if mname in (long_ship or set()) else 6
+    max_after = 6 if txn.get("type") == "ACH" else 4
+
+    scored = []
+    for m in msgs:
+        if m["message_id"] in used_msg_ids:
+            continue
+        delta = (m["dt"] - tdt).days
+        if delta < -max_before or delta > max_after:
+            continue
+        if EXCLUDE_SUBJ_RE.search(m["subject"]):
+            continue
+        if not any(kw in m["header_low"] for kw in kws):
+            continue
+        if not amount_matches(txn["amount"], m["searchable"]):
+            continue
+
+        score = 100 - abs(delta) * 5
+        if GOOD_SUBJ_RE.search(m["subject"]):
+            score += 30
+        if STRONG_SUBJ_RE.search(m["subject"]):
+            score += 20
+        if m["attachments"]:
+            score += 10
+        # Prefer email on or before posting date (transactions often post 0-3 days after purchase)
+        if -3 <= delta <= 0:
+            score += 15
+        scored.append((score, abs(delta), m))
+
+    if not scored:
+        return None
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return scored[0][2]
+
+
+def record_existing_receipts(purchases: list[dict], state: dict) -> None:
+    for p in purchases:
+        if p.get("has_receipt") and p["id"] not in state["transactions"]:
+            state["transactions"][p["id"]] = {
+                "status": "already_had_receipt",
+                "date": p["date"],
+                "title": p["title"],
+                "amount": p["amount"],
+                "receipt_file_type": p.get("receipt_file_type"),
+            }
+
+
+def plan_matches(purchases: list[dict], msgs: list[dict], state: dict,
+                 aliases: dict[str, list[str]], long_ship: set[str]) -> list[tuple[dict, dict]]:
+    """One-to-one matching: each message is used for at most one transaction, across runs."""
+    used_msgs = set(state.get("used_messages", {}).keys())
+    matches = []
+    for p in purchases:
+        cur = state["transactions"].get(p["id"], {})
+        if cur.get("status") in DONE_STATUSES or p.get("has_receipt"):
+            continue
+        m = find_best_match(p, msgs, used_msgs, aliases, long_ship)
+        if m:
+            matches.append((p, m))
+            used_msgs.add(m["message_id"])
+    return matches
+
+
+def upload_receipt(crew_bin: str, txn_id: str, path: str) -> None:
+    up = subprocess.run(
+        [crew_bin, "transactions", "upload-receipt", txn_id, path, "--yes", "--json"],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if up.returncode != 0:
+        raise RuntimeError(f"crew upload failed ({up.returncode}): {up.stderr.strip() or up.stdout.strip()}")
+    up_doc = json.loads(up.stdout)
+    if not (up_doc.get("ok") and up_doc.get("receipt", {}).get("has_receipt")):
+        raise RuntimeError("Upload not confirmed: " + up.stdout[:200])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Match fetched emails to Crew purchases and upload receipts.")
+    ap.add_argument("--threads", nargs="+", default=[], help="Fetched thread JSON files (default: <data-dir>/fetched_threads*.json)")
+    ap.add_argument("--purchases", default=None, help="Purchases JSON (default: <data-dir>/purchases.json)")
+    ap.add_argument("--yes", action="store_true", help="Actually render and upload receipts (default is dry run)")
+    ap.add_argument("--limit", type=int, default=0, help="Max uploads to perform in this run (0 = unlimited)")
+    ap.add_argument("--finalize-missing", action="store_true", help="Mark unmatched transactions as no_receipt_found in state")
+    ap.add_argument("--chrome-bin", default=None, help="Chrome/Chromium binary for rendering (default: $CHROME_BIN or PATH)")
+    add_data_dir_arg(ap)
+    add_crew_bin_arg(ap)
+    add_aliases_arg(ap)
+    args = ap.parse_args()
+
+    data_dir = resolve_data_dir(args.data_dir)
+    crew_bin = resolve_crew_bin(args.crew_bin)
+    state_path = os.path.join(data_dir, "state.json")
+    receipts_dir = os.path.join(data_dir, "receipts")
+    aliases, long_ship = load_aliases(args.aliases)
+
+    thread_files = args.threads or sorted(glob.glob(os.path.join(data_dir, "fetched_threads*.json")))
+    with open(args.purchases or os.path.join(data_dir, "purchases.json"), encoding="utf-8") as f:
+        purchases = json.load(f)["purchases"]
+
+    state = load_state(state_path)
+    record_existing_receipts(purchases, state)
+
+    msgs = load_fetched_messages(thread_files)
+    print(f"Loaded {len(purchases)} purchases and {len(msgs)} fetched email messages from {len(thread_files)} file(s).")
+
+    matches = plan_matches(purchases, msgs, state, aliases, long_ship)
+    print(f"Found {len(matches)} verified exact-amount + merchant + date match(es).")
+    os.makedirs(receipts_dir, exist_ok=True)
+
+    uploaded = 0
+    errors = 0
+    for p, m in matches:
+        if args.limit and uploaded >= args.limit:
+            break
+        safe_title = re.sub(r"[^a-zA-Z0-9]+", "_", p["title"]).strip("_")[:24]
+        safe_mid = re.sub(r"[^a-zA-Z0-9]+", "_", m["message_id"])
+        pdf_path = os.path.join(receipts_dir, f"{p['date']}_{safe_title}_{p['amount']:.2f}_{safe_mid[:8]}.pdf")
+        print(f"  MATCH: {p['date']} $" + format(p["amount"], "7.2f")
+              + f" {p['title'][:26]:26s} <- {m['date']} {m['subject'][:48]!r} (atts={len(m['attachments'])})")
+        if not args.yes:
+            continue
+        try:
+            # Prefer a real PDF attachment saved earlier as receipts/att_<message_id>.pdf
+            att_override = os.path.join(receipts_dir, f"att_{safe_mid}.pdf")
+            if os.path.exists(att_override) and os.path.getsize(att_override) > 0:
+                upload_path = att_override
+            else:
+                size = render_to_pdf(m, pdf_path, args.chrome_bin)
+                if size <= 0 or size > MAX_PDF_BYTES:
+                    raise RuntimeError(f"Rendered PDF invalid size: {size}")
+                upload_path = pdf_path
+
+            upload_receipt(crew_bin, p["id"], upload_path)
+
+            state["transactions"][p["id"]] = {
+                "status": "uploaded",
+                "date": p["date"],
+                "title": p["title"],
+                "amount": p["amount"],
+                "thread_id": m["thread_id"],
+                "message_id": m["message_id"],
+                "email_date": m["date"],
+                "email_subject": m["subject"],
+                "email_from": m["from"],
+                "pdf_path": upload_path,
+                "uploaded_at": datetime.now(UTC).isoformat(),
+            }
+            state.setdefault("used_messages", {})[m["message_id"]] = p["id"]
+            save_state(state_path, state)
+            uploaded += 1
+            print(f"    -> UPLOADED & VERIFIED ({os.path.basename(upload_path)})")
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:  # keep going; report at the end
+            errors += 1
+            print(f"    -> ERROR: {e}", file=sys.stderr)
+
+    if args.finalize_missing:
+        for p in purchases:
+            if p["id"] not in state["transactions"]:
+                state["transactions"][p["id"]] = {
+                    "status": "no_receipt_found",
+                    "date": p["date"],
+                    "title": p["title"],
+                    "amount": p["amount"],
+                }
+    if args.yes or args.finalize_missing:
+        save_state(state_path, state)
+
+    if args.yes:
+        print(f"Done: uploaded={uploaded}, errors={errors}")
+    else:
+        print("Dry run complete (pass --yes to render and upload).")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

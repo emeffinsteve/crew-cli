@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Render an email receipt (HTML or plain text) to a clean PDF via headless Chrome."""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+
+CHROME_CANDIDATES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+
+
+def find_chrome(override: str | None = None) -> str:
+    if override:
+        return os.path.expanduser(override)
+    env = os.environ.get("CHROME_BIN")
+    if env:
+        return env
+    for name in CHROME_CANDIDATES:
+        found = shutil.which(name)
+        if found:
+            return found
+    return CHROME_CANDIDATES[0]
+
+
+def build_html(meta: dict) -> str:
+    subj = html.escape(meta.get("subject") or "Email Receipt")
+    frm = html.escape(meta.get("from") or "")
+    to = html.escape(meta.get("to") or "")
+    dt = html.escape(meta.get("date") or "")
+    tid = html.escape(meta.get("thread_id") or "")
+    body_html = meta.get("body_html") or ""
+    body_text = meta.get("body_text") or ""
+
+    if body_html.strip():
+        content = body_html
+    else:
+        content = ("<pre style='white-space:pre-wrap;font-family:system-ui,-apple-system,sans-serif;"
+                   "font-size:13px;line-height:1.45;'>" + html.escape(body_text) + "</pre>")
+
+    return f"""<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{subj}</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; color: #111; }}
+  .email-header {{ border-bottom: 1px solid #d0d7de; padding-bottom: 10px; margin-bottom: 16px; font-size: 12px; color: #444; }}
+  .email-header h1 {{ font-size: 16px; margin: 0 0 6px 0; color: #111; }}
+  .email-header div {{ margin: 2px 0; }}
+  img {{ max-width: 100%; height: auto; }}
+  table {{ max-width: 100%; }}
+</style>
+</head>
+<body>
+  <div class="email-header">
+    <h1>{subj}</h1>
+    <div><strong>From:</strong> {frm}</div>
+    <div><strong>To:</strong> {to}</div>
+    <div><strong>Date:</strong> {dt}</div>
+    <div><strong>Thread ID:</strong> {tid}</div>
+  </div>
+  <div class="email-body">{content}</div>
+</body>
+</html>"""
+
+
+def render_to_pdf(meta: dict, out_pdf: str, chrome_bin: str | None = None) -> int:
+    os.makedirs(os.path.dirname(os.path.abspath(out_pdf)), exist_ok=True)
+    doc = build_html(meta)
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
+        tf.write(doc)
+        html_path = tf.name
+    try:
+        subprocess.run(
+            [
+                find_chrome(chrome_bin),
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--virtual-time-budget=3000",
+                "--no-pdf-header-footer",
+                f"--print-to-pdf={os.path.abspath(out_pdf)}",
+                "file://" + html_path,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+        )
+    finally:
+        try:
+            os.unlink(html_path)
+        except OSError:
+            pass
+    return os.path.getsize(out_pdf)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Render a JSON email receipt to PDF.")
+    ap.add_argument("input_json", help="Path to email JSON file (subject, from, to, date, body_html or body_text)")
+    ap.add_argument("output_pdf", help="Path to output PDF file")
+    ap.add_argument("--chrome-bin", default=None, help="Chrome/Chromium binary (default: $CHROME_BIN or found on PATH)")
+    args = ap.parse_args()
+    with open(args.input_json, encoding="utf-8") as f:
+        meta = json.load(f)
+    size = render_to_pdf(meta, args.output_pdf, args.chrome_bin)
+    print(f"Rendered {args.output_pdf} ({size} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

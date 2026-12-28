@@ -70,3 +70,9 @@ A malformed page argument can come back as HTTP 500. Page forward with `first` a
 <Callout tone="info" title="Next">
 <a href="/crew-cli/guides/paginate-results/">How cursors work →</a>
 </Callout>
+
+## Receipts
+
+`crew transactions list` includes a `RECEIPT` column. `crew transactions show <txn-id>` shows one transaction and whether a receipt is attached.
+
+`crew transactions upload-receipt <txn-id> receipt.pdf` attaches a JPEG, PNG, or PDF. `crew transactions delete-receipt <txn-id>` removes one. Both are dry runs until you pass `--yes`. They call `uploadCashTransactionReceipt` and `deleteCashTransactionReceipt`, which are reverse-engineered from the Crew web app and are not in the published docs.

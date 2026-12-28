@@ -19,9 +19,25 @@ crew cards         list, update, cancel
 crew plan          list, set, create, delete
 crew income        list
 crew autopilot     status
-crew transactions  list
+crew transactions  list, show, upload-receipt, delete-receipt
 crew transfers     destinations, create`} />
   <p>Exit codes: 0 ok, 1 network or API error, 2 usage, 3 login required, 4 safeguard. <code>--json</code> amounts are cents. Flags take dollars.</p>
+  <p>Receipt commands: <code>transactions show</code> is read-only. <code>upload-receipt</code> attaches a JPEG, PNG, or PDF, and <code>delete-receipt</code> removes one. Both receipt writes are dry runs until <code>--yes</code>. Upload and delete use <code>uploadCashTransactionReceipt</code> and <code>deleteCashTransactionReceipt</code>, which are reverse-engineered from the Crew web app and are not in Crew's published docs.</p>
+  <h2>Examples</h2>
+  <p>Small toolkits built on the CLI are in <a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples">examples/</a>. Anything that writes to Crew is a dry run until <code>--yes</code>.</p>
+  <div class="crew-table-wrap">
+    <table class="crew-table">
+      <thead><tr><th>Example</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/receipt-sync">receipt-sync</a></td><td>Matches email receipts to transactions and attaches them with <code>transactions upload-receipt</code>.</td></tr>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/bill-card-audit">bill-card-audit</a></td><td>Read-only check of bills and virtual cards: bill cards off the reserve pocket, match rules wiped by attaching a card, and stale virtual cards.</td></tr>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/bill-matcher">bill-matcher</a></td><td>Finds recent debits that look like bill payments and prints a linking plan.</td></tr>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/spending-export">spending-export</a></td><td>Exports outside spending to CSV, and warns when pocket balances overstate real cash.</td></tr>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/bill-cleanup">bill-cleanup</a></td><td>Finds active bills with no recent charges and prints an archive plan.</td></tr>
+        <tr><td><a href="https://github.com/emeffinsteve/crew-cli/tree/main/examples/schema-drift">schema-drift</a></td><td>Compares Crew's published GraphQL docs with a saved snapshot and checks that the CLI's queries still fit.</td></tr>
+      </tbody>
+    </table>
+  </div>
   <p><a href="https://github.com/emeffinsteve/crew-cli/blob/main/docs/commands.md">Full command reference in the repo →</a></p>
   <PageFoot source="README.md" editHref={editUrl("README.md")} markdownHref={md} />
 </DocsLayout>

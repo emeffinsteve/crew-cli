@@ -122,9 +122,11 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         rest = [c for c in cands if c not in hits_]
         # Eligible fallbacks first, so statements or out-of-window threads do not fill the slots.
         # Every eligible fallback is kept; ineligible ones (statements, threads
-        # whose last activity is outside the match window) fill up to 4 slots.
+        # whose last activity is outside the match window) are kept as well.
         others = [c for c in rest if c not in eligible and not EXCLUDE_SUBJ_RE.search(c["subject"])]
-        fallback = [c for c in rest if c in eligible] + others[:4]
+        # No cap: this step only decides which threads to fetch, and dropping a
+        # candidate here would lose the receipt for good.
+        fallback = [c for c in rest if c in eligible] + others
         top = hits_ + fallback
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}

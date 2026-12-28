@@ -122,11 +122,13 @@ def load_fetched_messages(thread_files: list[str]) -> list[dict]:
                 mid = m.get("message_id")
                 if not mid or mid in seen:
                     continue
-                seen.add(mid)
                 # Use only the message's own date; a thread's last activity can be much later.
+                # Check the date before marking the id seen, so an undated copy
+                # does not hide a dated copy of the same message in another file.
                 sent_at = m.get("sent_at") or ""
                 if len(sent_at) < 10:
                     continue
+                seen.add(mid)
                 subj = m.get("subject") or th.get("subject") or ""
                 frm = m.get("from") or ""
                 body_text = m.get("body") or ""

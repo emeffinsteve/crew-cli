@@ -123,7 +123,8 @@ def load_fetched_messages(thread_files: list[str]) -> list[dict]:
                 if not mid or mid in seen:
                     continue
                 seen.add(mid)
-                sent_at = m.get("sent_at") or th.get("last_message_at") or ""
+                # Use only the message's own date; a thread's last activity can be much later.
+                sent_at = m.get("sent_at") or ""
                 if len(sent_at) < 10:
                     continue
                 subj = m.get("subject") or th.get("subject") or ""

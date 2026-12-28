@@ -87,8 +87,13 @@ def build_html(meta: dict) -> str:
 
 
 def render_to_pdf(meta: dict, out_pdf: str, chrome_bin: str | None = None) -> int:
-    os.makedirs(os.path.dirname(os.path.abspath(out_pdf)), exist_ok=True)
+    out_pdf = os.path.abspath(out_pdf)
+    out_dir = os.path.dirname(out_pdf)
+    os.makedirs(out_dir, exist_ok=True)
     doc = build_html(meta)
+    fd, tmp_pdf = tempfile.mkstemp(suffix='.pdf', dir=out_dir)
+    os.close(fd)
+    os.unlink(tmp_pdf)  # Chrome must create it; a stale file cannot pass the check.
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
         tf.write(doc)
         html_path = tf.name
@@ -103,7 +108,7 @@ def render_to_pdf(meta: dict, out_pdf: str, chrome_bin: str | None = None) -> in
                 "--disable-dev-shm-usage",
                 "--virtual-time-budget=3000",
                 "--no-pdf-header-footer",
-                f"--print-to-pdf={os.path.abspath(out_pdf)}",
+                f"--print-to-pdf={tmp_pdf}",
                 "file://" + html_path,
             ],
             check=True,
@@ -116,6 +121,11 @@ def render_to_pdf(meta: dict, out_pdf: str, chrome_bin: str | None = None) -> in
             os.unlink(html_path)
         except OSError:
             pass
+    if not os.path.isfile(tmp_pdf) or os.path.getsize(tmp_pdf) <= 0:
+        if os.path.exists(tmp_pdf):
+            os.unlink(tmp_pdf)
+        raise RuntimeError("Chrome did not produce a PDF")
+    os.replace(tmp_pdf, out_pdf)
     return os.path.getsize(out_pdf)
 
 

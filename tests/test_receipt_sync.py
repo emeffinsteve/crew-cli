@@ -498,14 +498,25 @@ class ReviewRegressionTests(unittest.TestCase):
         doc = render_receipt.build_html({"subject": "s", "body_html": "<p>x</p>"})
         self.assertIn("Content-Security-Policy", doc)
         self.assertIn("default-src 'none'", doc)
-        with (
-            mock.patch.object(render_receipt.subprocess, "run") as run,
-            mock.patch.object(render_receipt.os.path, "getsize", return_value=10),
-        ):
-            render_receipt.render_to_pdf({"body_text": "x"}, os.path.join(self.dir, "o.pdf"), "/bin/true")
+
+        def fake_chrome(cmd, **kwargs):
+            target = next(a.split("=", 1)[1] for a in cmd if a.startswith("--print-to-pdf="))
+            with open(target, "wb") as f:
+                f.write(b"%PDF-1.4 fresh")
+
+        out = os.path.join(self.dir, "o.pdf")
+        with mock.patch.object(render_receipt.subprocess, "run", side_effect=fake_chrome) as run:
+            render_receipt.render_to_pdf({"body_text": "x"}, out, "/bin/true")
         cmd = run.call_args[0][0]
         self.assertIn("--disable-javascript", cmd)
         self.assertNotIn("--no-sandbox", cmd)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), b"%PDF-1.4 fresh")
+
+        # A stale PDF at the destination must not pass when Chrome writes nothing.
+        with mock.patch.object(render_receipt.subprocess, "run"), self.assertRaises(RuntimeError):
+            render_receipt.render_to_pdf({"body_text": "x"}, out, "/bin/true")
+
     def test_table_cells_do_not_merge_into_amounts(self):
         msgs = self.load({"t1": {"messages": [message("m1", "2026-01-15", "Your receipt", html="<table><tr><td>1</td><td>12.34</td></tr></table>")]}})
         self.assertIsNone(mu.find_best_match(purchase(amount=112.34), msgs, set(), ALIASES))

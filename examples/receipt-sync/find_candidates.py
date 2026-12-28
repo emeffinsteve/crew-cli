@@ -89,7 +89,6 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
             if th["is_promo"]:
                 continue
             delta = (th["dt"] - tdt).days
-            # Allow email N days before to M days after the transaction date
             # Only the early side is bounded: later replies move last_message_at
             # forward, so a thread active long after the charge can still hold the receipt.
             if delta < -days_before:
@@ -124,7 +123,8 @@ def find_candidates(purchases: list[dict], threads: list[dict], aliases: dict[st
         # Eligible fallbacks first, so statements or out-of-window threads do not fill the slots.
         # Every eligible fallback is kept; ineligible ones (statements, threads
         # whose last activity is outside the match window) fill up to 4 slots.
-        fallback = [c for c in rest if c in eligible] + [c for c in rest if c not in eligible][:4]
+        others = [c for c in rest if c not in eligible and not EXCLUDE_SUBJ_RE.search(c["subject"])]
+        fallback = [c for c in rest if c in eligible] + others[:4]
         top = hits_ + fallback
         if top:
             candidates_by_txn[p["id"]] = {"txn": p, "candidates": top}

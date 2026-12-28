@@ -1,0 +1,7 @@
+{
+  "aliases": {
+    "example store": ["example store", "examplestore", "example-store"],
+    "example utilities": ["example utilities", "exampleutility"]
+  },
+  "long_ship_merchants": ["example store"]
+}

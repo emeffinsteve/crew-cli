@@ -24,3 +24,11 @@ config.json
 .coverage
 htmlcov/
 .DS_Store
+
+# Receipt-sync example: local run artifacts. Never commit these.
+receipt-sync-data/
+examples/receipt-sync/receipt-sync-data/
+examples/receipt-sync/receipts/
+examples/receipt-sync/*.pdf
+examples/receipt-sync/*aliases.json
+!examples/receipt-sync/aliases.example.json
